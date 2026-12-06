@@ -1,0 +1,14 @@
+{
+  "name": "Lago Filmes · Set & Estoque",
+  "short_name": "Lago Filmes",
+  "description": "Controle de estoque (NFC/QR), produção de set, mapa de câmeras e kits do assistente de câmera.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
