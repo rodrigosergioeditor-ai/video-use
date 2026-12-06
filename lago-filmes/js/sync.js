@@ -300,7 +300,7 @@
       const d = formData(f);
       if (!d.password) { toast('Digite a senha ou use “Receber link por e-mail”'); return; }
       try { setStatus('syncing', ''); await signIn(d.email, d.password); toast('Conectado'); }
-      catch (e) { setStatus('login', traduz(e.message)); renderPanel(el); }
+      catch (e) { setStatus('login', (await bancoFaltando()) ? BANCO_MSG : traduz(e.message)); renderPanel(el); }
     });
     on('#magicBtn', async () => {
       const f = el.querySelector('#loginForm'); const email = f.querySelector('[name=email]').value.trim();
@@ -311,6 +311,16 @@
     on('#syncNow', async () => { await pull(); await push(); toast(status === 'online' ? 'Tudo sincronizado' : 'Sincronização: ' + status); });
     on('#logout', () => signOut(false));
     on('#logoutClear', () => { if (confirmBox('Sair e apagar os dados guardados neste aparelho? (Os dados continuam na nuvem.)')) signOut(true); });
+  }
+
+  const BANCO_MSG = 'A nuvem ainda não foi configurada no Supabase: falta rodar o script setup-completo.sql (SQL Editor do projeto). Sem ele não existem as tabelas nem os logins.';
+  /** true quando o projeto Supabase ainda não tem a tabela do app (script não rodado). */
+  async function bancoFaltando() {
+    try {
+      await ensureClient();
+      const { error } = await client.from('registros').select('id').limit(1);
+      return !!(error && (error.code === 'PGRST205' || error.code === '42P01'));
+    } catch (e) { return false; }
   }
 
   function traduz(msg) {
