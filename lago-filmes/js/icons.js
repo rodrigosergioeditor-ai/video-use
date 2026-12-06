@@ -213,7 +213,7 @@
     const t = MAP_TYPES[e.type]; if (!t) return '';
     const txt = [e.label, e.operador || e.artista].filter(Boolean).join(' · ');
     const label = txt ? `<g transform="translate(0 ${e.type === 'parede' ? 22 : e.type === 'palco' ? -((e.forma === 'redondo' ? (e.larg || 12) / 2 : (e.prof || 8) / 2) * METRO + 22) : 44})" pointer-events="${e.type === 'palco' ? 'none' : 'auto'}"><rect x="${-(txt.length * 4.2 + 8)}" y="-12" width="${txt.length * 8.4 + 16}" height="22" rx="11" fill="#fff" stroke="${INK}" stroke-width="1.5"/><text text-anchor="middle" y="4" font-size="13" font-weight="700" font-family="system-ui" fill="${INK}">${esc(txt)}</text></g>` : '';
-    const sub = [PLANOS[e.plano], LENTES[e.lente]].filter(Boolean).join(' · ') || e.funcao || '';
+    const sub = [(PLANOS[e.plano] || e.plano), (LENTES[e.lente] || e.lente)].filter(Boolean).join(' · ') || e.funcao || '';
     const subPill = sub && txt ? `<g transform="translate(0 70)"><rect x="${-(sub.length * 3.9 + 8)}" y="-11" width="${sub.length * 7.8 + 16}" height="20" rx="10" fill="${e.color}" stroke="${INK}" stroke-width="1.2"/><text text-anchor="middle" y="4" font-size="12" font-weight="700" font-family="system-ui" fill="#fff">${esc(sub)}</text></g>` : '';
     return `<g class="map-el${selected ? ' selected' : ''}" data-id="${e.id}" transform="translate(${e.x} ${e.y})">
       <g transform="rotate(${e.rot || 0})">${t.draw(e)}</g>

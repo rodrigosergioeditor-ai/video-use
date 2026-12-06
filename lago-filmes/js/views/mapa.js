@@ -171,7 +171,7 @@
         const kit = e.kitId ? DB.kit(e.kitId) : null;
         const kitCell = kit ? `<a href="#/assistente/${kit.id}">${esc(kit.name)}</a><div class="small muted">${esc(AssistenteView.kitShort(kit))}</div>`
           : it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">—</span>';
-        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${esc(e.funcao || '—')}</td><td>${esc([PLANOS[e.plano], LENTES[e.lente]].filter(Boolean).join(' · ') || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
+        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${esc(e.funcao || '—')}</td><td>${esc([(PLANOS[e.plano] || e.plano), (LENTES[e.lente] || e.lente)].filter(Boolean).join(' · ') || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
       }).join('')}</table></div>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
@@ -191,7 +191,7 @@
       const row = (k, v) => v ? `<div><span>${k}</span> <b>${esc(v)}</b></div>` : '';
       info.innerHTML = `<div class="mi-head"><i style="background:${esc(e.color)}"></i><b>${esc(e.label || MAP_TYPES[e.type].label)}</b><span>${MAP_TYPES[e.type].label}</span><button class="mi-edit" data-i="edit">Editar</button><button data-i="x" aria-label="Fechar">✕</button></div>
         <div class="mi-rows">
-          ${row('Função', e.funcao)}${row('Plano', PLANOS[e.plano])}${row('Lente', [LENTES[e.lente], e.notes].filter(Boolean).join(' · '))}
+          ${row('Função', e.funcao)}${row('Plano', (PLANOS[e.plano] || e.plano))}${row('Lente', [(LENTES[e.lente] || e.lente), e.notes].filter(Boolean).join(' · '))}
           ${row('Foco', alvo && who(alvo))}${row('Cinegrafista', e.operador)}
           ${row('Kit', kit ? kit.name + ' — ' + AssistenteView.kitShort(kit) : it && it.name)}
           ${e.funcao || e.plano || e.lente || e.operador || kit || it ? '' : '<div class="muted">Sem informações ainda. Toque em Editar para definir plano, lente, função e cinegrafista.</div>'}
@@ -247,11 +247,11 @@
       const targets = map.elements.filter((x) => x.type === 'musico' || x.type === 'ator' || x.type === 'palco');
       const sug = ['Plano geral', 'Plano aberto do palco', 'Público', 'Detalhes / instrumentos', 'Câmera livre', 'Contraplano (palco → público)']
         .concat(map.elements.filter((x) => x.type === 'musico' || x.type === 'ator').map((x) => 'Close ' + who(x)));
-      const opts = (obj, v) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('');
-      return `<label>Plano<select data-k="plano"><option value="">—</option>${opts(PLANOS, e.plano)}</select></label>
-        <label>Lente<select data-k="lente"><option value="">—</option>${opts(LENTES, e.lente)}</select></label>
+      const list = (id, obj) => `<datalist id="${id}">${Object.values(obj).map((l) => `<option value="${esc(l)}">`).join('')}</datalist>`;
+      return `<label>Plano<input data-k="plano" value="${esc(PLANOS[e.plano] || e.plano)}" list="planoList" placeholder="Escolha ou escreva"></label>${list('planoList', PLANOS)}
+        <label>Lente<input data-k="lente" value="${esc(LENTES[e.lente] || e.lente)}" list="lenteList" placeholder="Escolha ou escreva"></label>${list('lenteList', LENTES)}
         <label>Foco da câmera (quem ela cobre)<select data-k="alvo"><option value="">—</option>${targets.map((x) => `<option value="${x.id}" ${e.alvo === x.id ? 'selected' : ''}>${esc(who(x))}</option>`).join('')}</select></label>
-        <label>Função<input data-k="funcao" value="${esc(e.funcao)}" list="funcList" placeholder="Ex.: Close vocal · Plano geral"></label>
+        <label>Função<input data-k="funcao" value="${esc(e.funcao)}" list="funcList" placeholder="Escolha ou escreva a função"></label>
         <datalist id="funcList">${sug.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
     }
     function stageFields(e) {
@@ -309,7 +309,7 @@
           }
           if (k === 'alvo') {
             const t = map.elements.find((x) => x.id === e.alvo);
-            if (t && !e.funcao) e.funcao = (t.type === 'palco' ? 'Plano geral ' : (PLANOS[e.plano] || 'Close') + ' ') + who(t);
+            if (t && !e.funcao) e.funcao = (t.type === 'palco' ? 'Plano geral ' : ((PLANOS[e.plano] || e.plano) || 'Close') + ' ') + who(t);
             renderLayer(); renderInspector(); renderShotList(); persist(); return;
           }
           if (k === 'forma') { renderLayer(); renderInspector(); persist(); return; }
@@ -548,7 +548,7 @@
     return map.elements.filter((e) => CAMERA_TYPES.includes(e.type)).map((e) => {
       const kit = e.kitId ? DB.kit(e.kitId) : null;
       const it = e.itemId ? DB.item(e.itemId) : null;
-      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', e.funcao, [PLANOS[e.plano], LENTES[e.lente]].filter(Boolean).join(' / '), MAP_TYPES[e.type].label].filter(Boolean).join('  ·  ');
+      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', e.funcao, [(PLANOS[e.plano] || e.plano), (LENTES[e.lente] || e.lente)].filter(Boolean).join(' / '), MAP_TYPES[e.type].label].filter(Boolean).join('  ·  ');
       const detail = [kit ? `${kit.name} — ${AssistenteView.kitShort(kit)}` : it ? it.name : '', e.notes].filter(Boolean).join('  ·  ');
       return { head, detail, color: e.color };
     });
