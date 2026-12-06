@@ -1,5 +1,5 @@
 /* Service worker: app funciona offline */
-const CACHE = 'lagofilmes-v6';
+const CACHE = 'lagofilmes-v9';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/config.js', 'js/sync.js', 'js/db.js', 'js/scanner.js', 'js/icons.js', 'js/app.js',
