@@ -44,7 +44,7 @@
   function nextLabel(map, type) {
     if (CAMERA_TYPES.includes(type)) {
       const used = new Set(map.elements.filter((e) => CAMERA_TYPES.includes(e.type)).map((e) => e.label));
-      for (let i = 0; i < 26; i++) { const l = 'CAM ' + String.fromCharCode(65 + i); if (!used.has(l)) return l; }
+      for (let i = 1; i < 100; i++) { const l = 'CAM ' + i; if (!used.has(l)) return l; }
       return 'CAM';
     }
     if (type === 'ator') return 'A' + (map.elements.filter((e) => e.type === 'ator').length + 1);
@@ -64,6 +64,7 @@
       <div class="page-head no-print">
         <a class="btn ghost sm" href="${map.productionId ? '#/producoes/' + map.productionId : '#/mapas'}">← Voltar</a>
         <div class="row">
+          <button class="btn sm primary" id="share">Compartilhar</button>
           <button class="btn sm" id="png">Exportar PNG</button>
           <button class="btn sm" id="print">Imprimir</button>
           <label class="btn sm" style="flex-direction:row;color:var(--text)">Planta de fundo<input type="file" accept="image/*" id="bgFile" hidden></label>
@@ -160,10 +161,13 @@
 
     function renderShotList() {
       const cams = map.elements.filter((e) => CAMERA_TYPES.includes(e.type) || e.type === 'trilho');
-      root.querySelector('#shotList').innerHTML = cams.length ? `<table><tr><th>Câmera</th><th>Suporte</th><th>Equipamento</th><th>Lente / Notas</th></tr>${cams.map((e) => {
+      root.querySelector('#shotList').innerHTML = cams.length ? `<div style="overflow-x:auto"><table><tr><th>Câmera</th><th>Cinegrafista</th><th>Suporte</th><th>Kit / equipamento</th><th>Notas</th></tr>${cams.map((e) => {
         const it = e.itemId ? DB.item(e.itemId) : null;
-        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">—</span>'}</td><td>${esc(e.notes || '')}</td></tr>`;
-      }).join('')}</table>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
+        const kit = e.kitId ? DB.kit(e.kitId) : null;
+        const kitCell = kit ? `<a href="#/assistente/${kit.id}">${esc(kit.name)}</a><div class="small muted">${esc(AssistenteView.kitShort(kit))}</div>`
+          : it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">—</span>';
+        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
+      }).join('')}</table></div>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
     const float = root.querySelector('#mapFloat');
@@ -171,7 +175,7 @@
       const e = sel();
       float.hidden = !e;
       if (!e) return;
-      float.querySelector('#mfName').textContent = e.label || MAP_TYPES[e.type].label;
+      float.querySelector('#mfName').textContent = [e.label || MAP_TYPES[e.type].label, e.operador].filter(Boolean).join(' · ');
       float.querySelector('#mfDeg').textContent = Math.round(e.rot || 0) + '°';
       float.querySelector('#mfRot').value = Math.round(((e.rot || 0) % 360 + 360) % 360);
       const r = insp.querySelector('[data-k=rot]');
@@ -200,6 +204,25 @@
     float.querySelectorAll('[data-f]').forEach((b) => onTap(b, () => { const btn = insp.querySelector(`[data-act="${b.dataset.f}"]`); if (btn) btn.click(); }));
     ['pointerdown', 'wheel'].forEach((t) => float.addEventListener(t, (ev) => ev.stopPropagation()));
 
+    function crewNames() {
+      const p = map.productionId ? DB.production(map.productionId) : null;
+      const names = new Set(((p && p.crew) || []).map((c) => c.name).filter(Boolean));
+      DB.state.maps.forEach((m) => m.elements.forEach((el) => { if (el.operador) names.add(el.operador); }));
+      return [...names];
+    }
+    function kitFields(e) {
+      const mine = DB.state.kits.filter((k) => map.productionId && k.productionId === map.productionId);
+      const others = DB.state.kits.filter((k) => !mine.includes(k));
+      const opt = (k) => `<option value="${k.id}" ${e.kitId === k.id ? 'selected' : ''}>${esc(k.name)}</option>`;
+      const kit = e.kitId ? DB.kit(e.kitId) : null;
+      const box = kit ? `<div class="kit-box">${AssistenteView.kitSummary(kit).map((g) => `<div><span class="muted">${g.label}:</span> ${g.names.map(esc).join(', ')}</div>`).join('') || '<span class="muted">Kit sem itens.</span>'}
+          <a href="#/assistente/${kit.id}" class="small">Abrir kit →</a></div>` : '';
+      return `<label>Kit de câmera<select data-k="kitId"><option value="">— Escolher kit montado —</option>
+          ${mine.length ? `<optgroup label="Desta produção">${mine.map(opt).join('')}</optgroup>` : ''}
+          ${others.length ? `<optgroup label="Outros kits">${others.map(opt).join('')}</optgroup>` : ''}</select></label>
+        ${box}${DB.state.kits.length ? '' : '<p class="muted small" style="margin:0">Nenhum kit ainda. Monte em <a href="#/assistente">Assistente</a>.</p>'}`;
+    }
+
     function renderInspector() {
       syncFloat();
       const e = sel();
@@ -218,8 +241,11 @@
           ${hasFov ? `<label>${e.type === 'luz' ? 'Abertura do facho' : 'Campo de visão (FOV)'}: <b id="fovV">${e.fov}°</b><input type="range" min="0" max="120" data-k="fov" value="${e.fov}"></label>` : ''}
           ${hasLen ? `<label>${e.type === 'grua' ? 'Alcance do braço' : 'Comprimento'}: <b id="lenV">${e.len}</b><input type="range" min="30" max="${e.type === 'parede' ? 1200 : 600}" step="10" data-k="len" value="${e.len}"></label>` : ''}
           <label>Cor<input type="color" data-k="color" value="${e.color}"></label>
+          ${CAMERA_TYPES.includes(e.type) ? kitFields(e) : ''}
           ${CAMERA_TYPES.includes(e.type) || e.type === 'trilho' ? `<label>Equipamento do estoque<select data-k="itemId"><option value="">—</option>${cameraItems.map((i) => `<option value="${i.id}" ${e.itemId === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
           <label>Lente / altura / notas<input data-k="notes" value="${esc(e.notes)}" placeholder="Ex.: 35mm · 1,60m · plano médio"></label>` : ''}
+          ${CAMERA_TYPES.includes(e.type) ? `<label>Cinegrafista<input data-k="operador" value="${esc(e.operador)}" list="crewNames" placeholder="Nome de quem opera esta câmera"></label>
+          <datalist id="crewNames">${crewNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
         </div>
         <div class="row" style="margin-top:10px">
           <button class="btn sm" data-act="r-">⟲ 15°</button><button class="btn sm" data-act="r+">⟳ 15°</button>
@@ -235,7 +261,14 @@
           if (k === 'fov') insp.querySelector('#fovV').textContent = e.fov + '°';
           if (k === 'len') insp.querySelector('#lenV').textContent = e.len;
           renderLayer();
-          if (k === 'itemId' || k === 'notes' || k === 'label') renderShotList();
+          if (k === 'kitId') {
+            const kit = DB.kit(e.kitId);
+            const cam = kit && kit.entries.map((x) => DB.item(x.itemId)).find((it) => it && it.category === 'camera');
+            if (cam) e.itemId = cam.id;
+            renderInspector(); renderShotList(); persist(); return;
+          }
+          if (['itemId', 'notes', 'label', 'operador'].includes(k)) renderShotList();
+          if (k === 'label' || k === 'operador') syncFloat();
         });
         inp.addEventListener('change', persist);
       });
@@ -398,7 +431,8 @@
     });
     const bgClear = root.querySelector('#bgClear');
     if (bgClear) bgClear.onclick = () => { map.bg = ''; persist(); window.App.render(); };
-    root.querySelector('#png').onclick = () => exportPNG(svg, map);
+    root.querySelector('#png').onclick = () => exportPNG(svg, map, false);
+    root.querySelector('#share').onclick = () => exportPNG(svg, map, true);
     root.querySelector('#print').onclick = () => { selected = null; renderAll(); view = { x: 0, y: 0, w: W, h: H }; setView(); setTimeout(() => window.print(), 50); };
 
     document.body.classList.remove('map-fs');
@@ -421,21 +455,73 @@
     });
   }
 
-  function exportPNG(svg, map) {
+  /** Linhas da legenda: uma por câmera, com cinegrafista e kit. */
+  function legendRows(map) {
+    return map.elements.filter((e) => CAMERA_TYPES.includes(e.type)).map((e) => {
+      const kit = e.kitId ? DB.kit(e.kitId) : null;
+      const it = e.itemId ? DB.item(e.itemId) : null;
+      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', MAP_TYPES[e.type].label].join('  ·  ');
+      const detail = [kit ? `${kit.name} — ${AssistenteView.kitShort(kit)}` : it ? it.name : '', e.notes].filter(Boolean).join('  ·  ');
+      return { head, detail, color: e.color };
+    });
+  }
+
+  function wrapText(ctx, text, maxW) {
+    const words = text.split(' '); const lines = []; let line = '';
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  /** Gera o PNG do mapa (2x) com legenda das câmeras; baixa ou abre o compartilhamento do celular. */
+  function exportPNG(svg, map, share) {
     const clone = svg.cloneNode(true);
     clone.setAttribute('viewBox', `0 0 ${W} ${H}`);
     clone.setAttribute('width', W * 2); clone.setAttribute('height', H * 2);
     clone.querySelectorAll('.sel-ring').forEach((n) => n.remove());
-    clone.querySelectorAll('.rot-handle').forEach((n) => n.parentNode.remove());
+    clone.querySelectorAll('.rot-wrap').forEach((n) => n.remove());
     const data = new XMLSerializer().serializeToString(clone);
     const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
-      const ctx = c.getContext('2d'); ctx.fillStyle = '#e9e6df'; ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, 0, 0, c.width, c.height);
+    img.onload = async () => {
+      const S = 2, pad = 24 * S, maxW = W * S - pad * 2 - 30 * S;
+      const meas = document.createElement('canvas').getContext('2d');
+      const rows = legendRows(map).map((r) => {
+        meas.font = `600 ${15 * S}px system-ui, sans-serif`; const h = wrapText(meas, r.head, maxW);
+        meas.font = `${13 * S}px system-ui, sans-serif`; const d = r.detail ? wrapText(meas, r.detail, maxW) : [];
+        return { ...r, h, d, height: (h.length * 20 + d.length * 18 + 14) * S };
+      });
+      const legendH = rows.length ? pad + 26 * S + rows.reduce((n, r) => n + r.height, 0) + pad / 2 : 0;
+      const c = document.createElement('canvas'); c.width = W * S; c.height = H * S + legendH;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e9e6df'; ctx.fillRect(0, 0, c.width, H * S);
+      ctx.drawImage(img, 0, 0, W * S, H * S);
+      if (rows.length) {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, H * S, c.width, legendH);
+        ctx.fillStyle = '#1d2026'; ctx.fillRect(0, H * S, c.width, 2 * S);
+        let y = H * S + pad;
+        ctx.font = `700 ${17 * S}px system-ui, sans-serif`; ctx.textBaseline = 'top';
+        ctx.fillText('CÂMERAS · CINEGRAFISTAS · KITS', pad, y); y += 26 * S;
+        for (const r of rows) {
+          ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(pad + 8 * S, y + 9 * S, 7 * S, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1d2026'; ctx.font = `600 ${15 * S}px system-ui, sans-serif`;
+          r.h.forEach((l, i) => ctx.fillText(l, pad + 24 * S, y + i * 20 * S)); let yy = y + r.h.length * 20 * S;
+          ctx.fillStyle = '#555'; ctx.font = `${13 * S}px system-ui, sans-serif`;
+          r.d.forEach((l, i) => ctx.fillText(l, pad + 24 * S, yy + i * 18 * S));
+          y += r.height;
+        }
+      }
+      const name = `mapa-${(map.name || 'cameras').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '')}.png`;
+      const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+      if (share && blob) {
+        const file = new File([blob], name, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: map.name, text: `Mapa de câmeras · ${map.name}` }); return; }
+          catch (e) { if (e.name === 'AbortError') return; }
+        } else toast('Este navegador não compartilha arquivos — a imagem foi baixada');
+      }
       const a = document.createElement('a');
-      a.download = `mapa-${(map.name || 'cameras').replace(/[^\w\-]+/g, '_')}.png`;
-      a.href = c.toDataURL('image/png'); a.click();
+      a.download = name; a.href = URL.createObjectURL(blob); a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
     img.onerror = () => toast('Falha ao exportar');
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data);

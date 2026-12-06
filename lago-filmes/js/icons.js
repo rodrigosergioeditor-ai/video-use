@@ -137,7 +137,8 @@
   /** Desenha um elemento posicionado (com rótulo que não gira). */
   function drawMapElement(e, selected, hitR = 30) {
     const t = MAP_TYPES[e.type]; if (!t) return '';
-    const label = e.label ? `<g transform="translate(0 ${e.type === 'parede' ? 22 : 44})"><rect x="${-(e.label.length * 4.2 + 8)}" y="-12" width="${e.label.length * 8.4 + 16}" height="22" rx="11" fill="#fff" stroke="${INK}" stroke-width="1.5"/><text text-anchor="middle" y="4" font-size="13" font-weight="700" font-family="system-ui" fill="${INK}">${esc(e.label)}</text></g>` : '';
+    const txt = [e.label, e.operador].filter(Boolean).join(' · ');
+    const label = txt ? `<g transform="translate(0 ${e.type === 'parede' ? 22 : 44})"><rect x="${-(txt.length * 4.2 + 8)}" y="-12" width="${txt.length * 8.4 + 16}" height="22" rx="11" fill="#fff" stroke="${INK}" stroke-width="1.5"/><text text-anchor="middle" y="4" font-size="13" font-weight="700" font-family="system-ui" fill="${INK}">${esc(txt)}</text></g>` : '';
     return `<g class="map-el${selected ? ' selected' : ''}" data-id="${e.id}" transform="translate(${e.x} ${e.y})">
       <g transform="rotate(${e.rot || 0})">${t.draw(e)}</g>
       <circle class="sel-ring" r="38" fill="none" stroke="#f2b33d" stroke-width="3" stroke-dasharray="6 4"/>
