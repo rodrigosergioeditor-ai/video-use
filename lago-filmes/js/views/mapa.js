@@ -4,7 +4,7 @@
   /** Zoom e seleção de cada mapa sobrevivem quando a tela é redesenhada (ex.: chegou alteração da nuvem). */
   const MEM = {};
   const CAMERA_TYPES = ['camera', 'gimbal', 'grua', 'dolly', 'tripe', 'steadicam', 'drone'];
-  const PALETTE = ['camera', 'gimbal', 'grua', 'trilho', 'dolly', 'tripe', 'steadicam', 'drone', 'ator', 'luz', 'monitor', 'marca', 'parede', 'porta', 'objeto'];
+  const PALETTE = ['camera', 'gimbal', 'grua', 'trilho', 'dolly', 'tripe', 'steadicam', 'drone', 'palco', 'musico', 'ator', 'luz', 'monitor', 'marca', 'parede', 'porta', 'objeto'];
 
   function list(root) {
     const maps = [...DB.state.maps].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -51,6 +51,8 @@
     }
     if (type === 'ator') return 'A' + (map.elements.filter((e) => e.type === 'ator').length + 1);
     if (type === 'luz') return 'L' + (map.elements.filter((e) => e.type === 'luz').length + 1);
+    if (type === 'palco') { const n = map.elements.filter((e) => e.type === 'palco').length; return n ? 'PALCO ' + (n + 1) : 'PALCO'; }
+    if (type === 'musico') return INSTR.vocal;
     return '';
   }
 
@@ -81,7 +83,8 @@
         <label>Cena / Plano<input id="mScene" value="${esc(map.scene)}"></label>
         <label>Produção<select id="mProd"><option value="">—</option>${prods.map((p) => `<option value="${p.id}" ${p.id === map.productionId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       </div>
-      <div class="palette no-print">${PALETTE.map((t) => `<button data-add="${t}" title="Adicionar ${MAP_TYPES[t].label}">${paletteIcon(t)}<span>${MAP_TYPES[t].label}</span></button>`).join('')}</div>
+      <div class="palette no-print">${PALETTE.map((t) => `<button data-add="${t}" title="Adicionar ${MAP_TYPES[t].label}">${paletteIcon(t)}<span>${MAP_TYPES[t].label}</span></button>`).join('')}
+        <button data-preset="banda" title="Palco 12×8 m com treliça e banda">${paletteIcon('palco')}<span>Palco + banda</span></button></div>
       <div class="map-layout">
         <div>
           <div class="map-wrap">
@@ -100,7 +103,7 @@
           </div>
           <div class="row no-print" style="margin-top:8px">
             <button class="btn sm" id="zin">Zoom +</button><button class="btn sm" id="zout">Zoom −</button><button class="btn sm" id="zfit">Ajustar</button><button class="btn sm" id="fsBtn2">⛶ Tela cheia</button>
-            <span class="muted small">Pinça com dois dedos = zoom · arraste um ícone para posicioná-lo · arraste o fundo para mover a vista · toque num ícone e gire pela alça ⟳</span>
+            <span class="muted small">Pinça com dois dedos = zoom · arraste um ícone para posicioná-lo · arraste o fundo para mover a vista · toque num ícone e gire pela alça ⟳ · 1 quadradinho = 1 m</span>
           </div>
         </div>
         <div class="inspector card no-print" id="insp"></div>
@@ -140,7 +143,11 @@
       mem.sel = selected;
       const k = unitsPerPx();
       const hitR = 24 * k; // ~48px de diâmetro na tela
-      layer.innerHTML = map.elements.map((e) => {
+      const lines = map.elements.filter((e) => e.alvo && CAMERA_TYPES.includes(e.type)).map((e) => {
+        const t = map.elements.find((x) => x.id === e.alvo); if (!t) return '';
+        return `<line x1="${e.x}" y1="${e.y}" x2="${t.x}" y2="${t.y}" stroke="${e.color}" stroke-width="${3 * Math.max(1, k)}" stroke-dasharray="${10 * Math.max(1, k)} ${7 * Math.max(1, k)}" opacity=".75" pointer-events="none" class="alvo-line" data-from="${e.id}" data-to="${t.id}"/>`;
+      }).join('');
+      layer.innerHTML = lines + map.elements.map((e) => {
         let g = drawMapElement(e, e.id === selected, hitR);
         if (e.id === selected) {
           // alça de rotação pequena: ~14px de raio a ~46px do centro na tela, qualquer que seja o zoom
@@ -158,12 +165,12 @@
 
     function renderShotList() {
       const cams = map.elements.filter((e) => CAMERA_TYPES.includes(e.type) || e.type === 'trilho');
-      root.querySelector('#shotList').innerHTML = cams.length ? `<div style="overflow-x:auto"><table><tr><th>Câmera</th><th>Cinegrafista</th><th>Suporte</th><th>Kit / equipamento</th><th>Notas</th></tr>${cams.map((e) => {
+      root.querySelector('#shotList').innerHTML = cams.length ? `<div style="overflow-x:auto"><table><tr><th>Câmera</th><th>Cinegrafista</th><th>Função</th><th>Suporte</th><th>Kit / equipamento</th><th>Notas</th></tr>${cams.map((e) => {
         const it = e.itemId ? DB.item(e.itemId) : null;
         const kit = e.kitId ? DB.kit(e.kitId) : null;
         const kitCell = kit ? `<a href="#/assistente/${kit.id}">${esc(kit.name)}</a><div class="small muted">${esc(AssistenteView.kitShort(kit))}</div>`
           : it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">—</span>';
-        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
+        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${esc(e.funcao || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
       }).join('')}</table></div>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
@@ -192,7 +199,7 @@
     function crewNames() {
       const p = map.productionId ? DB.production(map.productionId) : null;
       const names = new Set(((p && p.crew) || []).map((c) => c.name).filter(Boolean));
-      DB.state.maps.forEach((m) => m.elements.forEach((el) => { if (el.operador) names.add(el.operador); }));
+      DB.state.maps.forEach((m) => m.elements.forEach((el) => { if (el.operador && CAMERA_TYPES.includes(el.type)) names.add(el.operador); }));
       return [...names];
     }
     function kitFields(e) {
@@ -206,6 +213,25 @@
           ${mine.length ? `<optgroup label="Desta produção">${mine.map(opt).join('')}</optgroup>` : ''}
           ${others.length ? `<optgroup label="Outros kits">${others.map(opt).join('')}</optgroup>` : ''}</select></label>
         ${box}${DB.state.kits.length ? '' : '<p class="muted small" style="margin:0">Nenhum kit ainda. Monte em <a href="#/assistente">Assistente</a>.</p>'}`;
+    }
+
+    const who = (x) => [x.label || MAP_TYPES[x.type].label, x.artista].filter(Boolean).join(' · ');
+    function funcFields(e) {
+      const targets = map.elements.filter((x) => x.type === 'musico' || x.type === 'ator' || x.type === 'palco');
+      const sug = ['Plano geral', 'Plano aberto do palco', 'Público', 'Detalhes / instrumentos', 'Câmera livre', 'Contraplano (palco → público)']
+        .concat(map.elements.filter((x) => x.type === 'musico' || x.type === 'ator').map((x) => 'Close ' + who(x)));
+      return `<label>Foco da câmera (quem ela cobre)<select data-k="alvo"><option value="">—</option>${targets.map((x) => `<option value="${x.id}" ${e.alvo === x.id ? 'selected' : ''}>${esc(who(x))}</option>`).join('')}</select></label>
+        <label>Função<input data-k="funcao" value="${esc(e.funcao)}" list="funcList" placeholder="Ex.: Close vocal · Plano geral"></label>
+        <datalist id="funcList">${sug.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    }
+    function stageFields(e) {
+      const num = (k, label, v, min) => `<label>${label}<input type="number" inputmode="decimal" step="0.5" min="${min}" max="100" data-k="${k}" value="${v}"></label>`;
+      return `<label>Formato<select data-k="forma">${Object.entries(STAGE_FORMS).map(([k, v]) => `<option value="${k}" ${e.forma === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        ${num('larg', e.forma === 'redondo' ? 'Diâmetro (m)' : 'Largura / boca (m)', e.larg, 2)}
+        ${e.forma === 'redondo' ? '' : num('prof', 'Profundidade (m)', e.prof, 1)}
+        ${num('passarela', 'Passarela à frente (m, 0 = sem)', e.passarela || 0, 0)}
+        <label class="check"><input type="checkbox" data-k="trelica" ${e.trelica !== false ? 'checked' : ''}> Treliça (box truss) em volta</label>
+        <label class="check"><input type="checkbox" data-k="lock" ${e.lock ? 'checked' : ''}> Travar posição do palco (arrastar em cima dele move a vista)</label>`;
     }
 
     function renderInspector() {
@@ -224,9 +250,12 @@
           <label>Rótulo<input data-k="label" value="${esc(e.label)}"></label>
           <label>Rotação: <b id="rotV">${Math.round(e.rot || 0)}°</b><input type="range" min="0" max="359" step="1" data-k="rot" value="${Math.round(((e.rot || 0) % 360 + 360) % 360)}"></label>
           ${hasFov ? `<label>${e.type === 'luz' ? 'Abertura do facho' : 'Campo de visão (FOV)'}: <b id="fovV">${e.fov}°</b><input type="range" min="0" max="120" data-k="fov" value="${e.fov}"></label>` : ''}
+          ${e.type === 'palco' ? stageFields(e) : ''}
+          ${e.type === 'musico' ? `<label>Instrumento / função<select data-k="instr">${Object.entries(INSTR).map(([k, v]) => `<option value="${k}" ${e.instr === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          <label>Nome do artista<input data-k="artista" value="${esc(e.artista)}" placeholder="Ex.: Ana"></label>` : ''}
           ${hasLen ? `<label>${e.type === 'grua' ? 'Alcance do braço' : 'Comprimento'}: <b id="lenV">${e.len}</b><input type="range" min="30" max="${e.type === 'parede' ? 1200 : 600}" step="10" data-k="len" value="${e.len}"></label>` : ''}
           <label>Cor<input type="color" data-k="color" value="${e.color}"></label>
-          ${CAMERA_TYPES.includes(e.type) ? kitFields(e) : ''}
+          ${CAMERA_TYPES.includes(e.type) ? funcFields(e) + kitFields(e) : ''}
           ${CAMERA_TYPES.includes(e.type) || e.type === 'trilho' ? `<label>Equipamento do estoque<select data-k="itemId"><option value="">—</option>${cameraItems.map((i) => `<option value="${i.id}" ${e.itemId === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
           <label>Lente / altura / notas<input data-k="notes" value="${esc(e.notes)}" placeholder="Ex.: 35mm · 1,60m · plano médio"></label>` : ''}
           ${CAMERA_TYPES.includes(e.type) ? `<label>Cinegrafista<input data-k="operador" value="${esc(e.operador)}" list="crewNames" placeholder="Nome de quem opera esta câmera"></label>
@@ -241,7 +270,19 @@
         const k = inp.dataset.k;
         const evt = inp.type === 'range' || inp.type === 'color' || inp.tagName === 'INPUT' ? 'input' : 'change';
         inp.addEventListener(evt, () => {
-          e[k] = inp.type === 'range' ? Number(inp.value) : inp.value;
+          const oldInstr = e.instr;
+          e[k] = inp.type === 'checkbox' ? inp.checked : (inp.type === 'range' || inp.type === 'number') ? Number(inp.value) : inp.value;
+          if (inp.type === 'number' && !(e[k] >= 0)) return;
+          if (k === 'instr') {
+            if (!e.label || e.label === INSTR[oldInstr]) e.label = INSTR[e.instr];
+            renderLayer(); renderInspector(); persist(); return;
+          }
+          if (k === 'alvo') {
+            const t = map.elements.find((x) => x.id === e.alvo);
+            if (t && !e.funcao) e.funcao = (t.type === 'palco' ? 'Plano geral ' : 'Close ') + who(t);
+            renderLayer(); renderInspector(); renderShotList(); persist(); return;
+          }
+          if (k === 'forma') { renderLayer(); renderInspector(); persist(); return; }
           if (k === 'rot') { insp.querySelector('#rotV').textContent = e.rot + '°'; syncFloat(); }
           if (k === 'fov') insp.querySelector('#fovV').textContent = e.fov + '°';
           if (k === 'len') insp.querySelector('#lenV').textContent = e.len;
@@ -252,7 +293,7 @@
             if (cam) e.itemId = cam.id;
             renderInspector(); renderShotList(); persist(); return;
           }
-          if (['itemId', 'notes', 'label', 'operador'].includes(k)) renderShotList();
+          if (['itemId', 'notes', 'label', 'operador', 'funcao', 'artista'].includes(k)) renderShotList();
           if (k === 'label' || k === 'operador') syncFloat();
         });
         inp.addEventListener('change', persist);
@@ -260,7 +301,7 @@
       insp.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
         const a = b.dataset.act;
         if (a === 'r-' || a === 'r+') { e.rot = (((e.rot || 0) + (a === 'r+' ? 15 : -15)) % 360 + 360) % 360; }
-        if (a === 'dup') { const c = { ...e, id: uid('el_'), x: e.x + 40, y: e.y + 40, label: nextLabel(map, e.type) || e.label }; map.elements.push(c); selected = c.id; }
+        if (a === 'dup') { const c = { ...e, id: uid('el_'), x: e.x + 40, y: e.y + 40, label: e.type === 'musico' ? e.label : nextLabel(map, e.type) || e.label }; if (c.type === 'palco') map.elements.unshift(c); else map.elements.push(c); selected = c.id; }
         if (a === 'front') { map.elements = map.elements.filter((x) => x !== e).concat(e); }
         if (a === 'del') { map.elements = map.elements.filter((x) => x !== e); selected = null; }
         persist(); renderAll();
@@ -275,9 +316,30 @@
       const jitter = () => (Math.random() - 0.5) * 80;
       const e = { id: uid('el_'), type, x: Math.round(cx + jitter()), y: Math.round(cy + jitter()), rot: 0, label: nextLabel(map, type), color: t.color, ...t.defaults };
       if (type === 'ator') e.rot = 180;
-      map.elements.push(e);
+      if (type === 'musico') e.rot = 90;
+      if (CAMERA_TYPES.includes(type)) { // câmera nova caindo em cima do palco vai para a frente dele
+        const st = map.elements.find((p) => p.type === 'palco' && Math.hypot(p.x - e.x, p.y - e.y) < (p.larg || 12) * METRO / 2);
+        if (st) { const f = stageShape(st).front + (st.passarela || 0) * METRO; e.y = Math.round(st.y + f + 3 * METRO); e.rot = -90; }
+      }
+      if (type === 'palco') map.elements.unshift(e); // palco fica por baixo de tudo
+      else map.elements.push(e);
       selected = e.id;
       persist(); renderAll();
+    }
+
+    /** Palco 12×8 m com treliça e uma banda básica, de frente para o público (para baixo). */
+    function addBand() {
+      const cx = Math.round(view.x + view.w / 2), cy = Math.round(view.y + view.h / 2), m = METRO;
+      const st = { id: uid('el_'), type: 'palco', x: cx, y: cy, rot: 0, label: nextLabel(map, 'palco'), color: MAP_TYPES.palco.color, ...MAP_TYPES.palco.defaults };
+      const band = [['bateria', 0, -2.4], ['teclado', 3.8, -1.6], ['guitarra', -4, -0.6], ['baixo', 3.6, 0.8], ['backing', -3, 2], ['vocal', 0, 2.6]];
+      const mus = band.map(([instr, dx, dy]) => ({ id: uid('el_'), type: 'musico', instr, x: Math.round(cx + dx * m), y: Math.round(cy + dy * m), rot: 90, label: INSTR[instr], color: MAP_TYPES.musico.color, fov: 0, len: 0 }));
+      map.elements.unshift(st);
+      map.elements.push(...mus);
+      selected = st.id;
+      const vw = Math.max(W / 3, st.larg * m * 2.2);
+      view = { x: cx - vw / 2, y: cy - vw * view.h / view.w / 2 + 2 * m, w: vw, h: vw * view.h / view.w }; setView();
+      persist(); renderAll();
+      toast('Palco com banda adicionado: ajuste medidas e nomes no painel');
     }
 
     /* Interação por ponteiro (mouse + toque) */
@@ -318,6 +380,9 @@
       const elG = ev.target.closest('.map-el');
       if (handle && sel()) {
         drag = { mode: 'rot', e: sel() };
+      } else if (elG && map.elements.find((x) => x.id === elG.dataset.id)?.lock) {
+        // elemento travado (ex.: palco): arrastar move a vista; um toque só seleciona
+        drag = { mode: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, scale: unitsPerPx(), tapSel: elG.dataset.id };
       } else if (elG) {
         const e = map.elements.find((x) => x.id === elG.dataset.id);
         if (selected !== e.id) { selected = e.id; renderLayer(); renderInspector(); }
@@ -343,6 +408,8 @@
         if (g) g.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y})`);
         const w = layer.querySelector('.rot-wrap');
         if (w) w.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y}) rotate(${drag.e.rot || 0})`);
+        layer.querySelectorAll(`.alvo-line[data-from="${drag.e.id}"]`).forEach((l) => { l.setAttribute('x1', drag.e.x); l.setAttribute('y1', drag.e.y); });
+        layer.querySelectorAll(`.alvo-line[data-to="${drag.e.id}"]`).forEach((l) => { l.setAttribute('x2', drag.e.x); l.setAttribute('y2', drag.e.y); });
       } else if (drag.mode === 'rot') {
         let deg = Math.atan2(p.y - drag.e.y, p.x - drag.e.x) * 180 / Math.PI + 90;
         const near45 = Math.round(deg / 45) * 45;
@@ -353,6 +420,7 @@
     const endDrag = (ev) => {
       pointers.delete(ev.pointerId);
       if (pinch) { if (pointers.size < 2) { pinch = null; drag = null; renderLayer(); } window.__mapDragging = pointers.size > 0; return; }
+      if (drag && drag.tapSel && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 8) { selected = drag.tapSel; renderLayer(); renderInspector(); }
       if (drag && drag.mode !== 'pan' && drag.moved !== false) persist();
       drag = null; window.__mapDragging = pointers.size > 0;
     };
@@ -398,6 +466,7 @@
     document.addEventListener('keydown', onKey);
 
     root.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => addElement(b.dataset.add));
+    root.querySelector('[data-preset="banda"]').onclick = addBand;
     root.querySelector('#mName').addEventListener('change', (e) => { map.name = e.target.value || 'Mapa'; persist(); renderTitle(); });
     root.querySelector('#mScene').addEventListener('change', (e) => { map.scene = e.target.value; persist(); renderTitle(); });
     root.querySelector('#mProd').addEventListener('change', (e) => { map.productionId = e.target.value; persist(); renderTitle(); });
@@ -445,7 +514,7 @@
     return map.elements.filter((e) => CAMERA_TYPES.includes(e.type)).map((e) => {
       const kit = e.kitId ? DB.kit(e.kitId) : null;
       const it = e.itemId ? DB.item(e.itemId) : null;
-      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', MAP_TYPES[e.type].label].join('  ·  ');
+      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', e.funcao, MAP_TYPES[e.type].label].filter(Boolean).join('  ·  ');
       const detail = [kit ? `${kit.name} — ${AssistenteView.kitShort(kit)}` : it ? it.name : '', e.notes].filter(Boolean).join('  ·  ');
       return { head, detail, color: e.color };
     });
