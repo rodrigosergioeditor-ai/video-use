@@ -100,6 +100,7 @@
               <g id="titleBlock" pointer-events="none"></g>
             </svg>
             <button class="map-fs-btn" id="fsBtn" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+            <div class="map-info" id="mapInfo" hidden></div>
           </div>
           <div class="row no-print" style="margin-top:8px">
             <button class="btn sm" id="zin">Zoom +</button><button class="btn sm" id="zout">Zoom −</button><button class="btn sm" id="zfit">Ajustar</button><button class="btn sm" id="fsBtn2">⛶ Tela cheia</button>
@@ -165,12 +166,12 @@
 
     function renderShotList() {
       const cams = map.elements.filter((e) => CAMERA_TYPES.includes(e.type) || e.type === 'trilho');
-      root.querySelector('#shotList').innerHTML = cams.length ? `<div style="overflow-x:auto"><table><tr><th>Câmera</th><th>Cinegrafista</th><th>Função</th><th>Suporte</th><th>Kit / equipamento</th><th>Notas</th></tr>${cams.map((e) => {
+      root.querySelector('#shotList').innerHTML = cams.length ? `<div style="overflow-x:auto"><table><tr><th>Câmera</th><th>Cinegrafista</th><th>Função</th><th>Plano / lente</th><th>Suporte</th><th>Kit / equipamento</th><th>Notas</th></tr>${cams.map((e) => {
         const it = e.itemId ? DB.item(e.itemId) : null;
         const kit = e.kitId ? DB.kit(e.kitId) : null;
         const kitCell = kit ? `<a href="#/assistente/${kit.id}">${esc(kit.name)}</a><div class="small muted">${esc(AssistenteView.kitShort(kit))}</div>`
           : it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">—</span>';
-        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${esc(e.funcao || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
+        return `<tr><td><b>${esc(e.label || '—')}</b></td><td>${esc(e.operador || '—')}</td><td>${esc(e.funcao || '—')}</td><td>${esc([PLANOS[e.plano], LENTES[e.lente]].filter(Boolean).join(' · ') || '—')}</td><td>${MAP_TYPES[e.type].label}${e.len && e.type !== 'camera' ? ` (${e.len})` : ''}</td><td>${kitCell}</td><td>${esc(e.notes || '')}</td></tr>`;
       }).join('')}</table></div>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
@@ -178,6 +179,32 @@
       const e = sel(), r = insp.querySelector('[data-k=rot]');
       if (e && r) { r.value = Math.round(((e.rot || 0) % 360 + 360) % 360); insp.querySelector('#rotV').textContent = r.value + '°'; }
     }
+    /** Cartão de informações da câmera (aparece ao tocar numa câmera). */
+    const info = root.querySelector('#mapInfo');
+    let infoFor = null;
+    function showInfo(open) {
+      if (open !== undefined) infoFor = open ? selected : null;
+      const e = sel();
+      if (!infoFor || !e || e.id !== infoFor || !CAMERA_TYPES.includes(e.type)) { info.hidden = true; infoFor = infoFor && e && e.id === infoFor ? infoFor : null; return; }
+      const kit = e.kitId ? DB.kit(e.kitId) : null, it = e.itemId ? DB.item(e.itemId) : null;
+      const alvo = e.alvo ? map.elements.find((x) => x.id === e.alvo) : null;
+      const row = (k, v) => v ? `<div><span>${k}</span> <b>${esc(v)}</b></div>` : '';
+      info.innerHTML = `<div class="mi-head"><i style="background:${esc(e.color)}"></i><b>${esc(e.label || MAP_TYPES[e.type].label)}</b><span>${MAP_TYPES[e.type].label}</span><button class="mi-edit" data-i="edit">Editar</button><button data-i="x" aria-label="Fechar">✕</button></div>
+        <div class="mi-rows">
+          ${row('Função', e.funcao)}${row('Plano', PLANOS[e.plano])}${row('Lente', [LENTES[e.lente], e.notes].filter(Boolean).join(' · '))}
+          ${row('Foco', alvo && who(alvo))}${row('Cinegrafista', e.operador)}
+          ${row('Kit', kit ? kit.name + ' — ' + AssistenteView.kitShort(kit) : it && it.name)}
+          ${e.funcao || e.plano || e.lente || e.operador || kit || it ? '' : '<div class="muted">Sem informações ainda. Toque em Editar para definir plano, lente, função e cinegrafista.</div>'}
+        </div>`;
+      // cartão no alto quando a câmera está na metade de baixo da tela (para não cobri-la)
+      const r = svg.getBoundingClientRect(), cy = r.top + (e.y - view.y) / view.h * r.height;
+      info.classList.toggle('top', cy > r.top + r.height / 2);
+      info.hidden = false;
+      onTap(info.querySelector('[data-i=x]'), () => showInfo(false));
+      onTap(info.querySelector('[data-i=edit]'), () => { if (wrap.classList.contains('fs')) toggleFs(); showInfo(false); insp.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    }
+    ['pointerdown', 'wheel'].forEach((t) => info.addEventListener(t, (ev) => ev.stopPropagation()));
+
     /** Gira o elemento. live=true atualiza só as transformações (sem redesenhar o que está sob o dedo). */
     function setRot(e, deg, live) {
       e.rot = ((Math.round(deg) % 360) + 360) % 360;
@@ -220,7 +247,10 @@
       const targets = map.elements.filter((x) => x.type === 'musico' || x.type === 'ator' || x.type === 'palco');
       const sug = ['Plano geral', 'Plano aberto do palco', 'Público', 'Detalhes / instrumentos', 'Câmera livre', 'Contraplano (palco → público)']
         .concat(map.elements.filter((x) => x.type === 'musico' || x.type === 'ator').map((x) => 'Close ' + who(x)));
-      return `<label>Foco da câmera (quem ela cobre)<select data-k="alvo"><option value="">—</option>${targets.map((x) => `<option value="${x.id}" ${e.alvo === x.id ? 'selected' : ''}>${esc(who(x))}</option>`).join('')}</select></label>
+      const opts = (obj, v) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('');
+      return `<label>Plano<select data-k="plano"><option value="">—</option>${opts(PLANOS, e.plano)}</select></label>
+        <label>Lente<select data-k="lente"><option value="">—</option>${opts(LENTES, e.lente)}</select></label>
+        <label>Foco da câmera (quem ela cobre)<select data-k="alvo"><option value="">—</option>${targets.map((x) => `<option value="${x.id}" ${e.alvo === x.id ? 'selected' : ''}>${esc(who(x))}</option>`).join('')}</select></label>
         <label>Função<input data-k="funcao" value="${esc(e.funcao)}" list="funcList" placeholder="Ex.: Close vocal · Plano geral"></label>
         <datalist id="funcList">${sug.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
     }
@@ -279,7 +309,7 @@
           }
           if (k === 'alvo') {
             const t = map.elements.find((x) => x.id === e.alvo);
-            if (t && !e.funcao) e.funcao = (t.type === 'palco' ? 'Plano geral ' : 'Close ') + who(t);
+            if (t && !e.funcao) e.funcao = (t.type === 'palco' ? 'Plano geral ' : (PLANOS[e.plano] || 'Close') + ' ') + who(t);
             renderLayer(); renderInspector(); renderShotList(); persist(); return;
           }
           if (k === 'forma') { renderLayer(); renderInspector(); persist(); return; }
@@ -293,7 +323,8 @@
             if (cam) e.itemId = cam.id;
             renderInspector(); renderShotList(); persist(); return;
           }
-          if (['itemId', 'notes', 'label', 'operador', 'funcao', 'artista'].includes(k)) renderShotList();
+          if (['itemId', 'notes', 'label', 'operador', 'funcao', 'artista', 'plano', 'lente'].includes(k)) renderShotList();
+          showInfo();
           if (k === 'label' || k === 'operador') syncFloat();
         });
         inp.addEventListener('change', persist);
@@ -386,9 +417,9 @@
       } else if (elG) {
         const e = map.elements.find((x) => x.id === elG.dataset.id);
         if (selected !== e.id) { selected = e.id; renderLayer(); renderInspector(); }
-        drag = { mode: 'move', e, dx: p.x - e.x, dy: p.y - e.y, moved: false };
+        drag = { mode: 'move', e, dx: p.x - e.x, dy: p.y - e.y, moved: false, sx: ev.clientX, sy: ev.clientY };
       } else {
-        if (selected) { selected = null; renderLayer(); renderInspector(); }
+        if (selected) { selected = null; renderLayer(); renderInspector(); showInfo(false); }
         drag = { mode: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, scale: unitsPerPx() };
       }
     });
@@ -403,7 +434,9 @@
       }
       const p = toSvg(ev);
       if (drag.mode === 'move') {
-        drag.e.x = Math.round(p.x - drag.dx); drag.e.y = Math.round(p.y - drag.dy); drag.moved = true;
+        if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 6) return; // ainda é um toque
+        if (!drag.moved) { drag.moved = true; showInfo(false); }
+        drag.e.x = Math.round(p.x - drag.dx); drag.e.y = Math.round(p.y - drag.dy);
         const g = layer.querySelector(`.map-el[data-id="${drag.e.id}"]`);
         if (g) g.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y})`);
         const w = layer.querySelector('.rot-wrap');
@@ -421,6 +454,7 @@
       pointers.delete(ev.pointerId);
       if (pinch) { if (pointers.size < 2) { pinch = null; drag = null; renderLayer(); } window.__mapDragging = pointers.size > 0; return; }
       if (drag && drag.tapSel && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 8) { selected = drag.tapSel; renderLayer(); renderInspector(); }
+      if (drag && drag.mode === 'move' && !drag.moved) showInfo(CAMERA_TYPES.includes(drag.e.type) && infoFor !== drag.e.id);
       if (drag && drag.mode !== 'pan' && drag.moved !== false) persist();
       drag = null; window.__mapDragging = pointers.size > 0;
     };
@@ -514,7 +548,7 @@
     return map.elements.filter((e) => CAMERA_TYPES.includes(e.type)).map((e) => {
       const kit = e.kitId ? DB.kit(e.kitId) : null;
       const it = e.itemId ? DB.item(e.itemId) : null;
-      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', e.funcao, MAP_TYPES[e.type].label].filter(Boolean).join('  ·  ');
+      const head = [e.label || 'Câmera', e.operador || 'sem cinegrafista', e.funcao, [PLANOS[e.plano], LENTES[e.lente]].filter(Boolean).join(' / '), MAP_TYPES[e.type].label].filter(Boolean).join('  ·  ');
       const detail = [kit ? `${kit.name} — ${AssistenteView.kitShort(kit)}` : it ? it.name : '', e.notes].filter(Boolean).join('  ·  ');
       return { head, detail, color: e.color };
     });
