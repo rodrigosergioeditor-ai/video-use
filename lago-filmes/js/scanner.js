@@ -92,7 +92,7 @@
         <li><b>Gravar tag nova:</b> no item, toque em <b>“Copiar link da tag”</b>. Abra o app gratuito <b>NFC Tools</b> → Gravar → Adicionar registro → URL → cole o link → Gravar e encoste a tag.</li>
         <li><b>QR Code:</b> use o botão de QR aqui no app ou aponte a <b>Câmera</b> do iPhone para a etiqueta.</li>
       </ol>
-      <p class="small muted">Dica: no iPhone, os links das tags abrem no <b>Safari</b>. ${isStandalone ? '<b style="color:var(--warn)">Você está usando o app pela tela de início, que no iPhone guarda os dados separados do Safari.</b> ' : ''}Use o app pelo Safari (salve nos Favoritos) para tags, QR e dados ficarem no mesmo lugar.</p>
+      <p class="small muted">Dica: no iPhone, os links das tags abrem no <b>Safari</b>. ${window.Sync && Sync.active ? 'Com a nuvem ligada, basta estar logado no Safari também — os dados são os mesmos.' : `${isStandalone ? '<b style="color:var(--warn)">Você está usando o app pela tela de início, que no iPhone guarda os dados separados do Safari.</b> ' : ''}Ligue a <b>nuvem da equipe</b> (Início) ou use o app pelo Safari para tags, QR e dados ficarem no mesmo lugar.`}</p>
       ${link ? `<label>Link desta tag<input readonly value="${esc(link)}" onclick="this.select()"></label>` : ''}
       <div class="modal-actions">
         ${link ? '<button class="btn" id="copyLink">Copiar link da tag</button>' : ''}

@@ -211,6 +211,7 @@
     let drag = null;
 
     svg.addEventListener('pointerdown', (ev) => {
+      window.__mapDragging = true;
       const p = toSvg(ev);
       const handle = ev.target.closest('.rot-handle');
       const elG = ev.target.closest('.map-el');
@@ -249,7 +250,7 @@
         const r = insp.querySelector('[data-k=rot]'); if (r) { r.value = deg; insp.querySelector('#rotV').textContent = deg + '°'; }
       }
     });
-    const endDrag = () => { if (drag && drag.mode !== 'pan') persist(); drag = null; };
+    const endDrag = () => { if (drag && drag.mode !== 'pan') persist(); drag = null; window.__mapDragging = false; };
     svg.addEventListener('pointerup', endDrag);
     svg.addEventListener('pointercancel', endDrag);
 

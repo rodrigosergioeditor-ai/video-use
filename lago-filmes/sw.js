@@ -1,10 +1,10 @@
 /* Service worker: app funciona offline */
-const CACHE = 'lagofilmes-v2';
+const CACHE = 'lagofilmes-v3';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
-  'js/db.js', 'js/scanner.js', 'js/icons.js', 'js/app.js',
+  'js/config.js', 'js/sync.js', 'js/db.js', 'js/scanner.js', 'js/icons.js', 'js/app.js',
   'js/views/estoque.js', 'js/views/producoes.js', 'js/views/mapa.js', 'js/views/assistente.js',
-  'vendor/jsQR.js', 'vendor/qrcode.js',
+  'vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/supabase.js', 'vendor/591.supabase.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -21,10 +21,11 @@ self.addEventListener('activate', (e) => {
 
 // Rede primeiro (para receber atualizações), cache como reserva offline.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  // Só o próprio app passa pelo cache; chamadas à nuvem (Supabase) vão direto à rede.
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
     fetch(e.request).then((res) => {
-      if (res.ok && e.request.url.startsWith(self.location.origin)) {
+      if (res.ok) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
       }

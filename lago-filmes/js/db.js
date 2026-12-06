@@ -185,6 +185,19 @@
       state = Object.assign(empty(), data);
       save();
     },
+    /** Mescla um backup sem apagar nada (usado com a nuvem ligada). */
+    mergeJSON(text) {
+      const parsed = JSON.parse(text);
+      const data = parsed.data || parsed;
+      if (!Array.isArray(data.items)) throw new Error('Arquivo inválido');
+      for (const k of Object.keys(empty())) {
+        for (const rec of data[k] || []) {
+          const i = state[k].findIndex((x) => x.id === rec.id);
+          if (i >= 0) state[k][i] = rec; else state[k].push(rec);
+        }
+      }
+      save();
+    },
     reset() { state = empty(); save(); },
   };
 

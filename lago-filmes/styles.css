@@ -40,7 +40,14 @@ h3 { font-size: 1rem; }
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
 .logo { width: 28px; height: 28px; color: var(--accent); }
-.top-actions { display: flex; gap: 6px; }
+.top-actions { display: flex; gap: 6px; align-items: center; }
+.cloud-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--line); margin-right: 6px; vertical-align: middle; flex: none; }
+.cloud-dot[data-state=off] { display: none; }
+.cloud-dot[data-state=online] { background: var(--ok); }
+.cloud-dot[data-state=syncing] { background: var(--info); animation: blink 1s infinite; }
+.cloud-dot[data-state=offline], .cloud-dot[data-state=login] { background: var(--warn); }
+.cloud-dot[data-state=error] { background: var(--bad); }
+@keyframes blink { 50% { opacity: .35; } }
 .icon-btn {
   width: 42px; height: 42px; display: grid; place-items: center;
   background: var(--bg-3); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;

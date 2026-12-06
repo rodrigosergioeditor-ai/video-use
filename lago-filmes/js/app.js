@@ -44,14 +44,15 @@
           ${recent.length ? `<table>${recent.map((l) => { const it = DB.item(l.itemId); return `<tr><td class="muted small" style="white-space:nowrap">${fmtDateTime(l.at)}</td><td>${it ? `<a href="#/estoque/${it.id}">${esc(it.name)}</a>` : '<span class="muted">(removido)</span>'}<br><span class="small muted">${esc(l.note)}</span></td></tr>`; }).join('')}</table>` : '<p class="muted small">Sem movimentações.</p>'}
         </div>
       </div>
+      <div class="card" style="margin-top:14px" id="cloudPanel"></div>
       <div class="card" style="margin-top:14px">
         <h2>Dados e backup</h2>
-        <p class="muted small">Os dados ficam salvos neste aparelho. Exporte um backup regularmente e importe em outro aparelho para compartilhar com a equipe.</p>
+        <p class="muted small">${Sync.active ? 'Os dados estão sincronizados com a nuvem e também ficam guardados neste aparelho para uso offline. Importar um backup <b>soma</b> os registros aos da nuvem.' : 'Sem a nuvem, os dados ficam só neste aparelho. Exporte um backup regularmente.'}</p>
         <div class="row">
           <button class="btn" id="exp">Exportar backup (.json)</button>
           <label class="btn" style="flex-direction:row;color:var(--text)">Importar backup<input type="file" accept="application/json,.json" id="imp" hidden></label>
           ${s.items.length ? '' : '<button class="btn" id="demo">Carregar dados de exemplo</button>'}
-          <button class="btn danger" id="reset">Apagar tudo</button>
+          ${Sync.active ? '' : '<button class="btn danger" id="reset">Apagar tudo</button>'}
         </div>
         <p class="muted small" style="margin-top:10px">NFC: ${Scanner.nfcSupported() ? '<span style="color:var(--ok)">disponível neste aparelho</span>' : isIOS ? '<a href="#" id="iosNfc">iPhone — leitura pelo sistema (ver como)</a>' : 'indisponível neste navegador (use Chrome no Android)'} · Câmera/QR: ${navigator.mediaDevices ? 'disponível' : 'indisponível'}</p>
       </div>`;
@@ -65,14 +66,16 @@
     root.querySelector('#exp').onclick = () => DB.exportJSON();
     root.querySelector('#imp').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      if (!confirmBox('Importar vai substituir os dados atuais deste aparelho. Continuar?')) return;
-      try { DB.importJSON(await f.text()); toast('Backup importado'); render(); } catch (err) { toast('Arquivo inválido'); }
+      if (!confirmBox(Sync.active ? 'Importar vai somar os registros do backup aos da nuvem (itens com o mesmo código são substituídos). Continuar?' : 'Importar vai substituir os dados atuais deste aparelho. Continuar?')) return;
+      try { const t = await f.text(); if (Sync.active) DB.mergeJSON(t); else DB.importJSON(t); toast('Backup importado'); render(); } catch (err) { toast('Arquivo inválido'); }
     };
     const iosNfc = root.querySelector('#iosNfc');
     if (iosNfc) iosNfc.onclick = (e) => { e.preventDefault(); Scanner.iosNfcGuide(); };
     const demo = root.querySelector('#demo');
     if (demo) demo.onclick = () => { loadDemo(); toast('Dados de exemplo carregados'); render(); };
-    root.querySelector('#reset').onclick = () => {
+    Sync.renderPanel(root.querySelector('#cloudPanel'));
+    const reset = root.querySelector('#reset');
+    if (reset) reset.onclick = () => {
       if (confirmBox('Apagar TODOS os dados deste aparelho? Faça um backup antes.') && confirmBox('Tem certeza? Não dá para desfazer.')) { DB.reset(); render(); }
     };
   }
@@ -195,4 +198,5 @@
 
   window.App = { render, loadDemo };
   render();
+  Sync.init();
 })();
