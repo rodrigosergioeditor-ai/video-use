@@ -77,3 +77,6 @@ js/views/*.js     estoque, produções, mapa, assistente
 vendor/           jsQR (Apache-2.0), qrcode-generator (MIT), supabase-js (MIT)
 supabase/schema.sql  tabelas e regras de acesso do banco
 ```
+
+## Publicação automática
+O workflow [`.github/workflows/publicar-lago-filmes.yml`](../.github/workflows/publicar-lago-filmes.yml) publica o app no GitHub Pages sempre que algo em `lago-filmes/` muda na branch `main` (verifica o JavaScript, troca a versão do cache para os celulares baixarem a atualização e envia para a branch `gh-pages`). Também dá para rodar manualmente em **Actions → Publicar app Lago Filmes → Run workflow**.
