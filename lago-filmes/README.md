@@ -40,18 +40,15 @@ Cada etiqueta QR e cada tag NFC gravada pelo app guarda um **link** do tipo `htt
 ## Nuvem da equipe (Supabase)
 Com a nuvem ligada, todos os aparelhos veem o mesmo estoque, produções, mapas e kits **em tempo real**. Cada aparelho também guarda uma cópia local: o app funciona sem internet e envia as alterações quando a conexão volta.
 
-### Configurar (uma vez, ~10 min)
-1. Crie uma conta grátis em **supabase.com** → **New project** (região *South America (São Paulo)*).
-2. **SQL Editor → New query**: cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique **Run**.
-3. Cadastre os e-mails da equipe (mesmo SQL Editor):
-   ```sql
-   insert into public.membros (email, nome) values
-     ('voce@lagofilmes.com.br', 'Seu nome'),
-     ('assistente@lagofilmes.com.br', '1º AC');
-   ```
-4. **Authentication → Users → Add user**: crie o login (e-mail + senha) de cada pessoa. Em **Authentication → Sign In / Providers**, desative *Allow new users to sign up*, para só quem você cadastrou entrar.
-5. **Authentication → URL Configuration**: em *Site URL* coloque `https://rodrigosergioeditor-ai.github.io/video-use/` (necessário para o login por link no e-mail).
-6. **Project Settings → API**: copie a *Project URL* e a chave *anon public* e coloque em [`js/config.js`](js/config.js) — assim todos os aparelhos já abrem conectados. (Ou cole no app em **Início → Nuvem da equipe → Configurar**.)
+### Configurar o banco (uma vez)
+O app já está ligado ao projeto Supabase da equipe (`js/config.js`). Falta só preparar o banco:
+
+1. Abra [`supabase/setup-completo.sql`](supabase/setup-completo.sql) e, no final, troque e-mail, senha e nome da equipe (uma linha `select public.lago_criar_usuario(...)` por pessoa).
+2. Supabase → **SQL Editor → New query** → cole tudo → **Run**.
+
+Isso cria as tabelas e regras de acesso, libera a equipe e já cria os logins (sem precisar da tela *Authentication → Users*). Para incluir alguém ou trocar uma senha depois, rode de novo só a linha `select public.lago_criar_usuario('email', 'senha', 'nome');`.
+
+Opcional: em **Authentication → Sign In / Providers**, desligue *Allow new users to sign up* (mesmo ligado, quem não está em `membros` não vê nada). Para o login por link no e-mail, coloque `https://rodrigosergioeditor-ai.github.io/video-use/` em **Authentication → URL Configuration → Site URL**.
 
 A chave *anon* é pública por natureza; quem protege os dados é o login + as regras do banco (só e-mails da tabela `membros` leem ou gravam).
 
