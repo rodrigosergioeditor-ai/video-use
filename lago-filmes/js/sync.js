@@ -34,6 +34,13 @@
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(36) + ':' + str.length;
   }
+  /** JSON com chaves em ordem fixa: o banco (jsonb) reordena as chaves, e sem isso
+   *  cada alteração que volta da nuvem parecia "nova" e redesenhava a tela inteira. */
+  function stable(v) {
+    if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
   function saveMeta() {
     clearTimeout(metaTimer);
     metaTimer = setTimeout(() => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch (e) { console.warn(e); } }, 300);
@@ -58,7 +65,7 @@
       for (const obj of DB.state[tipo] || []) {
         if (!obj || !obj.id) continue;
         seen.add(obj.id);
-        const h = hash(JSON.stringify(obj));
+        const h = hash(stable(obj));
         const prev = meta.hashes[obj.id];
         if (!prev || prev[1] !== h) { meta.pending[obj.id] = { tipo, dados: obj }; meta.hashes[obj.id] = [tipo, h]; }
       }
@@ -119,7 +126,7 @@
           delete meta.hashes[r.id];
           continue;
         }
-        const h = hash(JSON.stringify(r.dados));
+        const h = hash(stable(r.dados));
         if (meta.hashes[r.id] && meta.hashes[r.id][1] === h && idx >= 0) continue;
         if (idx >= 0) list[idx] = r.dados;
         else if (r.tipo === 'logs') list.unshift(r.dados);
@@ -313,7 +320,7 @@
     on('#logoutClear', () => { if (confirmBox('Sair e apagar os dados guardados neste aparelho? (Os dados continuam na nuvem.)')) signOut(true); });
   }
 
-  const BANCO_MSG = 'A nuvem ainda não foi configurada no Supabase: falta rodar o script setup-completo.sql (SQL Editor do projeto). Sem ele não existem as tabelas nem os logins.';
+  const BANCO_MSG = 'A nuvem ainda não foi configurada no Supabase: falta rodar o script setup-completo.sql (SQL Editor do projeto). Sem ele não existem as tabelas. Depois crie o login em Authentication → Users → Add user.';
   /** true quando o projeto Supabase ainda não tem a tabela do app (script não rodado). */
   async function bancoFaltando() {
     try {
