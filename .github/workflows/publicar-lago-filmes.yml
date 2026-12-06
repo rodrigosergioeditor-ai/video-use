@@ -1,0 +1,51 @@
+# Publica o app Lago Filmes no GitHub Pages sempre que a pasta lago-filmes/ muda na main.
+# Endereço: https://rodrigosergioeditor-ai.github.io/video-use/
+name: Publicar app Lago Filmes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lago-filmes/**'
+      - '.github/workflows/publicar-lago-filmes.yml'
+  workflow_dispatch: # botão "Run workflow" na aba Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-lago-filmes
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar sintaxe do JavaScript
+        run: |
+          for f in lago-filmes/js/*.js lago-filmes/js/views/*.js lago-filmes/sw.js; do
+            node --check "$f"
+          done
+
+      - name: Preparar arquivos
+        run: |
+          rm -rf _site && cp -r lago-filmes _site
+          touch _site/.nojekyll
+          # novo nome de cache a cada publicação: os celulares baixam a versão nova
+          sed -i "s/const CACHE = 'lagofilmes-[^']*'/const CACHE = 'lagofilmes-${GITHUB_SHA::7}'/" _site/sw.js
+          grep -q "lagofilmes-${GITHUB_SHA::7}" _site/sw.js
+
+      - name: Publicar na branch gh-pages
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd _site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Publicar app Lago Filmes (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          echo "Publicado: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_STEP_SUMMARY"
