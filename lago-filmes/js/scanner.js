@@ -82,7 +82,39 @@
 
   const nfcSupported = () => 'NDEFReader' in window;
 
+  /** Guia de NFC no iPhone: leitura nativa do sistema + gravação com app de terceiros. */
+  function iosNfcGuide(link) {
+    openModal(`
+      <h2>NFC no iPhone</h2>
+      <p class="small">O Safari não deixa sites lerem NFC, mas o <b>próprio iPhone</b> lê as tags da Lago Filmes, porque elas guardam um link para o item.</p>
+      <ol class="small" style="padding-left:18px;line-height:1.5">
+        <li><b>Ler:</b> com a tela desbloqueada, encoste a tag no <b>topo traseiro</b> do iPhone. Aparece uma notificação — toque nela e o item abre no app. <span class="muted">(iPhone 7 a X: ative “Leitor de Tags NFC” na Central de Controle.)</span></li>
+        <li><b>Gravar tag nova:</b> no item, toque em <b>“Copiar link da tag”</b>. Abra o app gratuito <b>NFC Tools</b> → Gravar → Adicionar registro → URL → cole o link → Gravar e encoste a tag.</li>
+        <li><b>QR Code:</b> use o botão de QR aqui no app ou aponte a <b>Câmera</b> do iPhone para a etiqueta.</li>
+      </ol>
+      <p class="small muted">Dica: no iPhone, os links das tags abrem no <b>Safari</b>. ${isStandalone ? '<b style="color:var(--warn)">Você está usando o app pela tela de início, que no iPhone guarda os dados separados do Safari.</b> ' : ''}Use o app pelo Safari (salve nos Favoritos) para tags, QR e dados ficarem no mesmo lugar.</p>
+      ${link ? `<label>Link desta tag<input readonly value="${esc(link)}" onclick="this.select()"></label>` : ''}
+      <div class="modal-actions">
+        ${link ? '<button class="btn" id="copyLink">Copiar link da tag</button>' : ''}
+        <button class="btn" id="goQR">Ler QR Code</button>
+        <button class="btn primary" data-close>Entendi</button>
+      </div>`, (m) => {
+      const c = m.querySelector('#copyLink');
+      if (c) c.onclick = () => copyText(link);
+      m.querySelector('#goQR').onclick = async () => {
+        const code = await scanQR();
+        if (code && window.EstoqueView) window.EstoqueView.handleCode(code, 'qr');
+      };
+    });
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); toast('Link copiado'); }
+    catch (e) { window.prompt('Copie o link:', text); }
+  }
+
   function nfcUnsupportedMsg() {
+    if (isIOS) { iosNfcGuide(); return; }
     openModal(`
       <h2>NFC indisponível</h2>
       <p>A leitura de tags NFC pelo navegador funciona no <b>Chrome para Android</b> com o NFC do aparelho ligado e o app aberto via <b>HTTPS</b>.</p>
@@ -124,7 +156,7 @@
     });
   }
 
-  /** Grava "LAGO:<id>" numa tag NFC. */
+  /** Grava o link do item (registro URL) numa tag NFC — legível por Android e iPhone. */
   async function writeNFC(payload) {
     if (!nfcSupported()) { nfcUnsupportedMsg(); return false; }
     return new Promise((resolve) => {
@@ -135,11 +167,11 @@
       openModal(`
         <h2>Gravar tag NFC</h2>
         <div class="nfc-pulse">${NFC_ICON}</div>
-        <p class="muted small" style="text-align:center" id="nfcMsg">Encoste uma tag NFC regravável para gravar <b>${esc(payload)}</b>.</p>
+        <p class="muted small" style="text-align:center" id="nfcMsg">Encoste uma tag NFC regravável (NTAG213/215/216) para gravar o link do item.</p>
         <div class="modal-actions"><button class="btn" data-close>Cancelar</button></div>`, async (root) => {
         try {
           const w = new window.NDEFReader();
-          await w.write({ records: [{ recordType: 'text', data: payload }] }, { signal: ctrl.signal });
+          await w.write({ records: [{ recordType: /^https?:/.test(payload) ? 'url' : 'text', data: payload }] }, { signal: ctrl.signal });
           toast('Tag NFC gravada');
           finish(true);
         } catch (e) {
@@ -150,7 +182,7 @@
   }
 
   /** Normaliza leitura NFC em um código único. */
-  function nfcCode(r) { return r ? (r.text || r.serial || '').trim() : ''; }
+  function nfcCode(r) { return r ? normalizeCode(r.text || r.serial || '') : ''; }
 
   async function qrSVG(text) {
     await loadScript(QRGEN_URL);
@@ -164,7 +196,7 @@
   async function printLabels(items) {
     try { await loadScript(QRGEN_URL); } catch (e) { toast('Gerador de QR indisponível offline'); return; }
     const cells = await Promise.all(items.map(async (it) => {
-      const code = it.qr || `LAGO:${it.id}`;
+      const code = it.qr || tagLink(it);
       return `<div class="lbl">${await qrSVG(code)}<div><b>${esc(it.name)}</b><br><small>${esc(it.patrimonio || it.serial || '')}</small><br><small>LAGO FILMES</small></div></div>`;
     }));
     const w = window.open('', '_blank');
@@ -177,5 +209,5 @@
     w.document.close();
   }
 
-  window.Scanner = { scanQR, scanNFC, writeNFC, nfcCode, nfcSupported, qrSVG, printLabels };
+  window.Scanner = { scanQR, scanNFC, writeNFC, nfcCode, nfcSupported, qrSVG, printLabels, iosNfcGuide, copyText };
 })();

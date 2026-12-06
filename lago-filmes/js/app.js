@@ -53,7 +53,7 @@
           ${s.items.length ? '' : '<button class="btn" id="demo">Carregar dados de exemplo</button>'}
           <button class="btn danger" id="reset">Apagar tudo</button>
         </div>
-        <p class="muted small" style="margin-top:10px">NFC: ${Scanner.nfcSupported() ? '<span style="color:var(--ok)">disponível neste aparelho</span>' : 'indisponível neste navegador (use Chrome no Android)'} · Câmera/QR: ${navigator.mediaDevices ? 'disponível' : 'indisponível'}</p>
+        <p class="muted small" style="margin-top:10px">NFC: ${Scanner.nfcSupported() ? '<span style="color:var(--ok)">disponível neste aparelho</span>' : isIOS ? '<a href="#" id="iosNfc">iPhone — leitura pelo sistema (ver como)</a>' : 'indisponível neste navegador (use Chrome no Android)'} · Câmera/QR: ${navigator.mediaDevices ? 'disponível' : 'indisponível'}</p>
       </div>`;
 
     root.querySelector('#hQR').onclick = globalQR;
@@ -68,6 +68,8 @@
       if (!confirmBox('Importar vai substituir os dados atuais deste aparelho. Continuar?')) return;
       try { DB.importJSON(await f.text()); toast('Backup importado'); render(); } catch (err) { toast('Arquivo inválido'); }
     };
+    const iosNfc = root.querySelector('#iosNfc');
+    if (iosNfc) iosNfc.onclick = (e) => { e.preventDefault(); Scanner.iosNfcGuide(); };
     const demo = root.querySelector('#demo');
     if (demo) demo.onclick = () => { loadDemo(); toast('Dados de exemplo carregados'); render(); };
     root.querySelector('#reset').onclick = () => {

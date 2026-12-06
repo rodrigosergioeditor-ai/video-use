@@ -66,6 +66,7 @@
 
   /** Código lido (QR/NFC): abre item existente ou inicia cadastro. */
   function handleCode(code, kind) {
+    code = normalizeCode(code);
     const found = DB.itemByTag(code);
     if (found) { location.hash = '#/estoque/' + found.id; toast('Encontrado: ' + found.name); return; }
     openModal(`
@@ -183,7 +184,8 @@
     if (!it) { root.innerHTML = '<div class="empty">Item não encontrado. <a href="#/estoque">Voltar</a></div>'; return; }
     const prod = it.productionId ? DB.production(it.productionId) : null;
     const logs = DB.logsFor(id).slice(0, 50);
-    const qrText = it.qr || `LAGO:${it.id}`;
+    const qrText = it.qr || tagLink(it);
+    const shortCode = it.qr ? normalizeCode(it.qr) : `LAGO:${it.id}`;
     root.innerHTML = `
       <div class="page-head">
         <div class="row"><a class="btn ghost sm" href="#/estoque">← Estoque</a></div>
@@ -211,11 +213,12 @@
         <div class="card stack" style="align-items:center;text-align:center">
           <h2>Etiqueta</h2>
           <div class="qr-box" id="qr"><span class="muted small">Gerando QR…</span></div>
-          <code class="small">${esc(qrText)}</code>
+          <code class="small">${esc(shortCode)}</code>
           <div class="row" style="justify-content:center">
             <button class="btn sm" id="print">Imprimir etiqueta</button>
             <button class="btn sm" id="writeNfc">Gravar em tag NFC</button>
-            <button class="btn sm" id="linkNfc">Vincular tag NFC</button>
+            ${isIOS ? '' : '<button class="btn sm" id="linkNfc">Vincular tag NFC</button>'}
+            <button class="btn sm" id="copyLink">Copiar link da tag</button>
           </div>
         </div>
       </div>
@@ -238,8 +241,10 @@
       DB.setStatus(id, 'manutencao', 'Manutenção' + (note ? ': ' + note : '')); window.App.render();
     });
     on('#print', () => Scanner.printLabels([it]));
+    on('#copyLink', () => Scanner.copyText(tagLink(it)));
     on('#writeNfc', async () => {
-      const ok = await Scanner.writeNFC(`LAGO:${it.id}`);
+      if (!Scanner.nfcSupported() && isIOS) { Scanner.iosNfcGuide(tagLink(it)); return; }
+      const ok = await Scanner.writeNFC(tagLink(it));
       if (ok) { DB.upsertItem({ id: it.id, nfc: `LAGO:${it.id}` }); window.App.render(); }
     });
     on('#linkNfc', async () => {

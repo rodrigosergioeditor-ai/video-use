@@ -53,6 +53,20 @@
   const fmtDateTime = (ts) => new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const today = () => new Date().toISOString().slice(0, 10);
 
+  /* Links de etiqueta: QR e tags NFC guardam uma URL ".../?tag=LAGO:<id>".
+     Assim o iPhone (que não tem NFC no navegador) abre o item lendo a tag ou
+     apontando a Câmera nativa para o QR. */
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const appBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  const tagLink = (it) => `${appBase()}?tag=${encodeURIComponent('LAGO:' + it.id)}`;
+  function normalizeCode(code) {
+    const s = String(code ?? '').trim();
+    const m = s.match(/[?&#]tag=([^&#]+)/);
+    if (m) { try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1]; } }
+    return s;
+  }
+
   const DB = {
     get state() { return state; },
     save,
@@ -62,12 +76,12 @@
     item(id) { return state.items.find((i) => i.id === id); },
     itemByTag(tag) {
       if (!tag) return null;
-      const t = String(tag).trim().toLowerCase();
+      const t = normalizeCode(tag).toLowerCase();
       const m = t.match(/^lago:(.+)$/);
       if (m) { const byId = state.items.find((i) => i.id.toLowerCase() === m[1]); if (byId) return byId; }
       return state.items.find((i) =>
         (i.nfc && i.nfc.toLowerCase() === t) ||
-        (i.qr && i.qr.toLowerCase() === t) ||
+        (i.qr && normalizeCode(i.qr).toLowerCase() === t) ||
         (i.patrimonio && i.patrimonio.toLowerCase() === t) ||
         (i.serial && i.serial.toLowerCase() === t)) || null;
     },
@@ -226,7 +240,7 @@
   }
 
   Object.assign(window, {
-    DB, CATEGORIES, STATUS, uid, esc, catLabel, statusLabel, fmtDate, fmtDateTime, today,
+    DB, CATEGORIES, STATUS, uid, esc, isIOS, isStandalone, tagLink, normalizeCode, catLabel, statusLabel, fmtDate, fmtDateTime, today,
     toast, openModal, closeModal, onModalClose, confirmBox, formData, loadScript,
   });
 })();

@@ -1,6 +1,6 @@
 # Lago Filmes · Set & Estoque
 
-App web (PWA) da Lago Filmes para **controle de estoque com NFC e QR Code**, **produção de set**, **mapa de câmeras** e **montagem de kits do assistente de câmera**. Funciona no celular, pode ser instalado na tela inicial e roda offline.
+App web (PWA) da Lago Filmes para **controle de estoque com NFC e QR Code**, **produção de set**, **mapa de câmeras** e **montagem de kits do assistente de câmera**. Funciona em **Android e iPhone**, pode ser instalado na tela inicial e roda offline.
 
 ## Módulos
 
@@ -24,12 +24,18 @@ Para usar na equipe, publique a pasta `lago-filmes/` em qualquer hospedagem HTTP
 
 Na tela inicial há o botão **"Carregar dados de exemplo"** para ver tudo funcionando.
 
-### NFC
-- Funciona no **Chrome para Android** (Web NFC). O iPhone não permite NFC em páginas web — use QR Code.
-- Use tags NTAG213/215/216. No item, **"Gravar em tag NFC"** grava `LAGO:<id>`; **"Vincular tag NFC"** usa o número de série de uma tag já existente.
+### Etiquetas: link do item
+Cada etiqueta QR e cada tag NFC gravada pelo app guarda um **link** do tipo `https://<endereço-do-app>/?tag=LAGO:<id>`. Ao abrir esse link, o app vai direto ao item. Por isso, publique o app no endereço definitivo **antes** de imprimir etiquetas e gravar tags.
 
-### QR Code
-- As etiquetas impressas contêm `LAGO:<id>`. Também é possível vincular QR/códigos de barras já existentes (lidos pela câmera ou digitados).
+### Android
+- QR pela câmera dentro do app; NFC dentro do app no **Chrome** (Web NFC): ler, gravar (`Gravar em tag NFC`) e vincular tags já existentes pelo número de série.
+
+### iPhone (iOS)
+- **QR Code:** pelo botão de QR do app (Safari 14.3+) ou com a **Câmera** nativa apontada para a etiqueta.
+- **NFC:** o Safari não permite NFC em sites, mas o **próprio iPhone** lê a tag e mostra uma notificação com o link → toque e o item abre (iPhone XS ou mais novo lê em segundo plano; iPhone 7 a X usa o “Leitor de Tags NFC” da Central de Controle).
+- **Gravar tags no iPhone:** no item, `Copiar link da tag` → app gratuito **NFC Tools** → Gravar → Adicionar registro → URL → colar → gravar. (Ou grave pelo app num Android.)
+- **Importante:** no iPhone os links de tags/QR abrem no **Safari**, e um app adicionado à tela de início guarda dados separados do Safari. Enquanto não houver sincronização na nuvem, use o app pelo **Safari** (salvo nos Favoritos).
+- Use tags **NTAG213/215/216** (compatíveis com Android e iPhone).
 
 ## Dados
 Os dados ficam salvos no aparelho (localStorage). Use **Exportar/Importar backup** na tela inicial para levar os dados a outro aparelho. Para vários usuários sincronizados em tempo real, o próximo passo é ligar o app a um backend (ex.: Supabase/Firebase).
