@@ -313,7 +313,7 @@
     on('#logoutClear', () => { if (confirmBox('Sair e apagar os dados guardados neste aparelho? (Os dados continuam na nuvem.)')) signOut(true); });
   }
 
-  const BANCO_MSG = 'A nuvem ainda não foi configurada no Supabase: falta rodar o script setup-completo.sql (SQL Editor do projeto). Sem ele não existem as tabelas nem os logins.';
+  const BANCO_MSG = 'A nuvem ainda não foi configurada no Supabase: falta rodar o script setup-completo.sql (SQL Editor do projeto). Sem ele não existem as tabelas. Depois crie o login em Authentication → Users → Add user.';
   /** true quando o projeto Supabase ainda não tem a tabela do app (script não rodado). */
   async function bancoFaltando() {
     try {

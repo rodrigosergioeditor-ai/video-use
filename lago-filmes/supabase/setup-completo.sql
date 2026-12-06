@@ -1,8 +1,10 @@
 -- =====================================================================
 -- Lago Filmes · configuração COMPLETA do banco (Supabase)
--- Passo A: troque, no final do arquivo, os e-mails, senhas e nomes da equipe.
+-- Passo A: troque, no final do arquivo, os e-mails e nomes da equipe.
 -- Passo B: Supabase → SQL Editor → New query → cole tudo → Run.
--- Pode rodar de novo sempre que quiser incluir alguém ou trocar uma senha.
+-- Passo C: Authentication → Users → Add user → Create new user
+--          (mesmo e-mail, uma senha, marque "Auto Confirm User").
+-- Pode rodar de novo sempre que quiser incluir alguém.
 -- =====================================================================
 
 -- 1) Registros do app (equipamentos, produções, kits, mapas, histórico)
@@ -59,57 +61,12 @@ do $$ begin
   alter publication supabase_realtime add table public.registros;
 exception when duplicate_object then null; end $$;
 
--- 4) Criar login + liberar acesso de uma pessoa (ou trocar a senha, se já existir)
-create extension if not exists pgcrypto with schema extensions;
+-- 4) Remove a versão antiga que criava logins direto nas tabelas do Auth
+drop function if exists public.lago_criar_usuario(text, text, text);
 
-create or replace function public.lago_criar_usuario(p_email text, p_senha text, p_nome text default null)
-returns text
-language plpgsql security definer
-set search_path = public, auth, extensions
-as $$
-declare
-  v_email text := lower(trim(p_email));
-  v_uid uuid;
-begin
-  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E-mail inválido: %', p_email; end if;
-  if length(coalesce(p_senha, '')) < 6 then raise exception 'A senha de % precisa ter pelo menos 6 caracteres', v_email; end if;
-
-  select id into v_uid from auth.users where lower(email) = v_email limit 1;
-  if v_uid is null then
-    v_uid := gen_random_uuid();
-    insert into auth.users (
-      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-      confirmation_token, recovery_token, email_change_token_new, email_change
-    ) values (
-      '00000000-0000-0000-0000-000000000000', v_uid, 'authenticated', 'authenticated', v_email,
-      crypt(p_senha, gen_salt('bf')), now(),
-      '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('nome', p_nome), now(), now(),
-      '', '', '', ''
-    );
-    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-    values (gen_random_uuid(), v_uid, v_uid::text,
-      jsonb_build_object('sub', v_uid::text, 'email', v_email, 'email_verified', true),
-      'email', now(), now(), now());
-  else
-    update auth.users
-       set encrypted_password = crypt(p_senha, gen_salt('bf')),
-           email_confirmed_at = coalesce(email_confirmed_at, now()),
-           updated_at = now()
-     where id = v_uid;
-  end if;
-
-  insert into public.membros (email, nome) values (v_email, p_nome)
-  on conflict (email) do update set nome = coalesce(excluded.nome, public.membros.nome);
-  return v_email || ' liberado';
-end $$;
-
--- só o dono do banco (SQL Editor) pode usar esta função
-revoke all on function public.lago_criar_usuario(text, text, text) from public;
-do $$ begin
-  execute 'revoke all on function public.lago_criar_usuario(text, text, text) from anon, authenticated';
-exception when undefined_object then null; end $$;
-
--- 5) EQUIPE — troque pelos dados reais (uma linha por pessoa) e clique em Run
-select public.lago_criar_usuario('seu-email@exemplo.com', 'TroqueEstaSenha123', 'Seu nome');
--- select public.lago_criar_usuario('assistente@exemplo.com', 'OutraSenha123', '1º AC');
+-- 5) EQUIPE — e-mails que podem usar o app (uma linha por pessoa)
+--    O login (e-mail + senha) é criado no painel: Authentication → Users → Add user.
+insert into public.membros (email, nome) values
+  ('seu-email@exemplo.com', 'Seu nome')
+--, ('assistente@exemplo.com', '1º AC')
+on conflict (email) do update set nome = excluded.nome;

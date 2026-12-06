@@ -43,10 +43,11 @@ Com a nuvem ligada, todos os aparelhos veem o mesmo estoque, produções, mapas 
 ### Configurar o banco (uma vez)
 O app já está ligado ao projeto Supabase da equipe (`js/config.js`). Falta só preparar o banco:
 
-1. Abra [`supabase/setup-completo.sql`](supabase/setup-completo.sql) e, no final, troque e-mail, senha e nome da equipe (uma linha `select public.lago_criar_usuario(...)` por pessoa).
+1. Abra [`supabase/setup-completo.sql`](supabase/setup-completo.sql) e, no final, troque e-mail e nome da equipe (uma linha por pessoa).
 2. Supabase → **SQL Editor → New query** → cole tudo → **Run**.
+3. Supabase → **Authentication → Users → Add user → Create new user**: mesmo e-mail, uma senha, marque **Auto Confirm User**.
 
-Isso cria as tabelas e regras de acesso, libera a equipe e já cria os logins (sem precisar da tela *Authentication → Users*). Para incluir alguém ou trocar uma senha depois, rode de novo só a linha `select public.lago_criar_usuario('email', 'senha', 'nome');`.
+O script cria as tabelas e regras de acesso e libera os e-mails da equipe; o login é criado no painel do Supabase (passo 3). Para incluir alguém depois, rode o `insert into public.membros ...` com o novo e-mail e crie o usuário no painel.
 
 Opcional: em **Authentication → Sign In / Providers**, desligue *Allow new users to sign up* (mesmo ligado, quem não está em `membros` não vê nada). Para o login por link no e-mail, coloque `https://rodrigosergioeditor-ai.github.io/video-use/` em **Authentication → URL Configuration → Site URL**.
 
