@@ -1,6 +1,8 @@
 /* Mapa de câmeras: planta baixa com câmeras, grua, trilho, gimbal, atores, luzes… */
 (function () {
   const W = 1200, H = 900;
+  /** Zoom e seleção de cada mapa sobrevivem quando a tela é redesenhada (ex.: chegou alteração da nuvem). */
+  const MEM = {};
   const CAMERA_TYPES = ['camera', 'gimbal', 'grua', 'dolly', 'tripe', 'steadicam', 'drone'];
   const PALETTE = ['camera', 'gimbal', 'grua', 'trilho', 'dolly', 'tripe', 'steadicam', 'drone', 'ator', 'luz', 'monitor', 'marca', 'parede', 'porta', 'objeto'];
 
@@ -55,8 +57,9 @@
   function editor(root, id) {
     const map = DB.map(id);
     if (!map) { root.innerHTML = '<div class="empty">Mapa não encontrado. <a href="#/mapas">Voltar</a></div>'; return; }
-    let selected = null;
-    let view = { x: 0, y: 0, w: W, h: H };
+    const mem = MEM[id] || (MEM[id] = {});
+    let selected = mem.sel && map.elements.some((e) => e.id === mem.sel) ? mem.sel : null;
+    let view = mem.view ? { ...mem.view } : { x: 0, y: 0, w: W, h: H };
     const prods = DB.state.productions;
     const cameraItems = DB.state.items.filter((i) => ['camera', 'gimbal', 'grua', 'trilho', 'drone', 'tripe', 'maquinaria'].includes(i.category));
 
@@ -94,18 +97,10 @@
               <g id="titleBlock" pointer-events="none"></g>
             </svg>
             <button class="map-fs-btn" id="fsBtn" title="Tela cheia" aria-label="Tela cheia">⛶</button>
-            <div class="map-float" id="mapFloat" hidden>
-              <div class="mf-head"><b id="mfName"></b><span id="mfDeg"></span></div>
-              <input type="range" id="mfRot" min="0" max="359" step="1" aria-label="Girar">
-              <div class="mf-btns">
-                <button data-r="-15">⟲ 15°</button><button data-r="-1">−1°</button><button data-r="1">+1°</button><button data-r="15">⟳ 15°</button>
-                <button data-f="dup" title="Duplicar">⧉</button><button data-f="del" class="danger" title="Excluir">🗑</button>
-              </div>
-            </div>
           </div>
           <div class="row no-print" style="margin-top:8px">
             <button class="btn sm" id="zin">Zoom +</button><button class="btn sm" id="zout">Zoom −</button><button class="btn sm" id="zfit">Ajustar</button><button class="btn sm" id="fsBtn2">⛶ Tela cheia</button>
-            <span class="muted small">Pinça com dois dedos = zoom · arraste o fundo para mover · toque num ícone e gire pela alça ⟳ ou pela barra</span>
+            <span class="muted small">Pinça com dois dedos = zoom · arraste um ícone para posicioná-lo · arraste o fundo para mover a vista · toque num ícone e gire pela alça ⟳</span>
           </div>
         </div>
         <div class="inspector card no-print" id="insp"></div>
@@ -126,6 +121,7 @@
       const r = svg.getBoundingClientRect();
       if (r.width && r.height) view.h = view.w * r.height / r.width;
       svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+      mem.view = { ...view };
     }
 
     function renderBg() {
@@ -141,18 +137,19 @@
     }
 
     function renderLayer() {
+      mem.sel = selected;
       const k = unitsPerPx();
       const hitR = 24 * k; // ~48px de diâmetro na tela
       layer.innerHTML = map.elements.map((e) => {
         let g = drawMapElement(e, e.id === selected, hitR);
         if (e.id === selected) {
-          // alça de rotação: sempre ~22px de raio e a ~80px do centro, qualquer que seja o zoom
-          const d = Math.max(60, 80 * k), r = 22 * k, sw = 2.5 * k;
+          // alça de rotação pequena: ~14px de raio a ~46px do centro na tela, qualquer que seja o zoom
+          const d = 46 * k, r = 14 * k, sw = 2 * k;
           g += `<g transform="translate(${e.x} ${e.y}) rotate(${e.rot || 0})" class="rot-wrap">
             <line x1="0" y1="0" x2="0" y2="${-d}" stroke="#f2b33d" stroke-width="${sw}"/>
-            <circle class="rot-handle" cx="0" cy="${-d}" r="${r * 1.8}" fill="transparent" style="cursor:alias"/>
+            <circle class="rot-handle" cx="0" cy="${-d}" r="${r * 1.7}" fill="transparent" style="cursor:alias"/>
             <circle class="rot-handle" cx="0" cy="${-d}" r="${r}" fill="#f2b33d" stroke="#1d2026" stroke-width="${sw}" style="cursor:alias"/>
-            <path class="rot-handle" transform="translate(0 ${-d}) scale(${k})" d="M-9 3 A10 10 0 1 1 3 9 M3 9 l1 -7 M3 9 l-7 -1" fill="none" stroke="#1d2026" stroke-width="2.6" stroke-linecap="round"/>
+            <path class="rot-handle" transform="translate(0 ${-d}) scale(${k * 0.65})" d="M-9 3 A10 10 0 1 1 3 9 M3 9 l1 -7 M3 9 l-7 -1" fill="none" stroke="#1d2026" stroke-width="2.6" stroke-linecap="round"/>
           </g>`;
         }
         return g;
@@ -170,16 +167,9 @@
       }).join('')}</table></div>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
-    const float = root.querySelector('#mapFloat');
     function syncFloat() {
-      const e = sel();
-      float.hidden = !e;
-      if (!e) return;
-      float.querySelector('#mfName').textContent = [e.label || MAP_TYPES[e.type].label, e.operador].filter(Boolean).join(' · ');
-      float.querySelector('#mfDeg').textContent = Math.round(e.rot || 0) + '°';
-      float.querySelector('#mfRot').value = Math.round(((e.rot || 0) % 360 + 360) % 360);
-      const r = insp.querySelector('[data-k=rot]');
-      if (r) { r.value = float.querySelector('#mfRot').value; insp.querySelector('#rotV').textContent = r.value + '°'; }
+      const e = sel(), r = insp.querySelector('[data-k=rot]');
+      if (e && r) { r.value = Math.round(((e.rot || 0) % 360 + 360) % 360); insp.querySelector('#rotV').textContent = r.value + '°'; }
     }
     /** Gira o elemento. live=true atualiza só as transformações (sem redesenhar o que está sob o dedo). */
     function setRot(e, deg, live) {
@@ -192,17 +182,12 @@
       } else renderLayer();
       syncFloat();
     }
-    float.querySelector('#mfRot').addEventListener('input', (ev) => { const e = sel(); if (e) setRot(e, Number(ev.target.value)); });
-    float.querySelector('#mfRot').addEventListener('change', () => persist());
     /** Botão que responde ao levantar o dedo (confiável no toque) e também ao clique do mouse/teclado. */
     const onTap = (btn, fn) => {
       let lastUp = 0;
       btn.addEventListener('pointerup', (ev) => { ev.preventDefault(); lastUp = Date.now(); fn(); });
       btn.addEventListener('click', () => { if (Date.now() - lastUp > 600) fn(); });
     };
-    float.querySelectorAll('[data-r]').forEach((b) => onTap(b, () => { const e = sel(); if (e) { setRot(e, (e.rot || 0) + Number(b.dataset.r)); persist(); } }));
-    float.querySelectorAll('[data-f]').forEach((b) => onTap(b, () => { const btn = insp.querySelector(`[data-act="${b.dataset.f}"]`); if (btn) btn.click(); }));
-    ['pointerdown', 'wheel'].forEach((t) => float.addEventListener(t, (ev) => ev.stopPropagation()));
 
     function crewNames() {
       const p = map.productionId ? DB.production(map.productionId) : null;
