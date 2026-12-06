@@ -92,10 +92,19 @@
               <g id="layer"></g>
               <g id="titleBlock" pointer-events="none"></g>
             </svg>
+            <button class="map-fs-btn" id="fsBtn" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+            <div class="map-float" id="mapFloat" hidden>
+              <div class="mf-head"><b id="mfName"></b><span id="mfDeg"></span></div>
+              <input type="range" id="mfRot" min="0" max="359" step="1" aria-label="Girar">
+              <div class="mf-btns">
+                <button data-r="-15">⟲ 15°</button><button data-r="-1">−1°</button><button data-r="1">+1°</button><button data-r="15">⟳ 15°</button>
+                <button data-f="dup" title="Duplicar">⧉</button><button data-f="del" class="danger" title="Excluir">🗑</button>
+              </div>
+            </div>
           </div>
           <div class="row no-print" style="margin-top:8px">
-            <button class="btn sm" id="zin">Zoom +</button><button class="btn sm" id="zout">Zoom −</button><button class="btn sm" id="zfit">Ajustar</button>
-            <span class="muted small">Arraste os ícones · arraste o fundo para mover · use a alça ● para girar</span>
+            <button class="btn sm" id="zin">Zoom +</button><button class="btn sm" id="zout">Zoom −</button><button class="btn sm" id="zfit">Ajustar</button><button class="btn sm" id="fsBtn2">⛶ Tela cheia</button>
+            <span class="muted small">Pinça com dois dedos = zoom · arraste o fundo para mover · toque num ícone e gire pela alça ⟳ ou pela barra</span>
           </div>
         </div>
         <div class="inspector card no-print" id="insp"></div>
@@ -110,7 +119,13 @@
     const persist = () => DB.upsertMap({ id: map.id, elements: map.elements, name: map.name, scene: map.scene, productionId: map.productionId, bg: map.bg });
     const sel = () => map.elements.find((e) => e.id === selected);
 
-    function setView() { svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`); }
+    /** Unidades do mapa por pixel de tela (para alças com tamanho fixo na tela). */
+    const unitsPerPx = () => { const r = svg.getBoundingClientRect(); return r.width ? view.w / r.width : 1; };
+    function setView() {
+      const r = svg.getBoundingClientRect();
+      if (r.width && r.height) view.h = view.w * r.height / r.width;
+      svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+    }
 
     function renderBg() {
       root.querySelector('#bgImg').innerHTML = map.bg ? `<image href="${map.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity=".55" pointer-events="none"/>` : '';
@@ -125,12 +140,19 @@
     }
 
     function renderLayer() {
+      const k = unitsPerPx();
+      const hitR = 24 * k; // ~48px de diâmetro na tela
       layer.innerHTML = map.elements.map((e) => {
-        let g = drawMapElement(e, e.id === selected);
+        let g = drawMapElement(e, e.id === selected, hitR);
         if (e.id === selected) {
-          // alça de rotação
-          const handle = `<g transform="translate(${e.x} ${e.y}) rotate(${e.rot || 0})"><line x1="0" y1="0" x2="0" y2="-62" stroke="#f2b33d" stroke-width="2"/><circle class="rot-handle" cx="0" cy="-66" r="11" fill="#f2b33d" stroke="#1d2026" stroke-width="2" style="cursor:alias"/></g>`;
-          g += handle;
+          // alça de rotação: sempre ~22px de raio e a ~80px do centro, qualquer que seja o zoom
+          const d = Math.max(60, 80 * k), r = 22 * k, sw = 2.5 * k;
+          g += `<g transform="translate(${e.x} ${e.y}) rotate(${e.rot || 0})" class="rot-wrap">
+            <line x1="0" y1="0" x2="0" y2="${-d}" stroke="#f2b33d" stroke-width="${sw}"/>
+            <circle class="rot-handle" cx="0" cy="${-d}" r="${r * 1.8}" fill="transparent" style="cursor:alias"/>
+            <circle class="rot-handle" cx="0" cy="${-d}" r="${r}" fill="#f2b33d" stroke="#1d2026" stroke-width="${sw}" style="cursor:alias"/>
+            <path class="rot-handle" transform="translate(0 ${-d}) scale(${k})" d="M-9 3 A10 10 0 1 1 3 9 M3 9 l1 -7 M3 9 l-7 -1" fill="none" stroke="#1d2026" stroke-width="2.6" stroke-linecap="round"/>
+          </g>`;
         }
         return g;
       }).join('');
@@ -144,7 +166,42 @@
       }).join('')}</table>` : '<p class="muted">Adicione câmeras ao mapa para gerar a lista.</p>';
     }
 
+    const float = root.querySelector('#mapFloat');
+    function syncFloat() {
+      const e = sel();
+      float.hidden = !e;
+      if (!e) return;
+      float.querySelector('#mfName').textContent = e.label || MAP_TYPES[e.type].label;
+      float.querySelector('#mfDeg').textContent = Math.round(e.rot || 0) + '°';
+      float.querySelector('#mfRot').value = Math.round(((e.rot || 0) % 360 + 360) % 360);
+      const r = insp.querySelector('[data-k=rot]');
+      if (r) { r.value = float.querySelector('#mfRot').value; insp.querySelector('#rotV').textContent = r.value + '°'; }
+    }
+    /** Gira o elemento. live=true atualiza só as transformações (sem redesenhar o que está sob o dedo). */
+    function setRot(e, deg, live) {
+      e.rot = ((Math.round(deg) % 360) + 360) % 360;
+      if (live) {
+        const g = layer.querySelector(`.map-el[data-id="${e.id}"] > g`);
+        if (g) g.setAttribute('transform', `rotate(${e.rot})`);
+        const w = layer.querySelector('.rot-wrap');
+        if (w) w.setAttribute('transform', `translate(${e.x} ${e.y}) rotate(${e.rot})`);
+      } else renderLayer();
+      syncFloat();
+    }
+    float.querySelector('#mfRot').addEventListener('input', (ev) => { const e = sel(); if (e) setRot(e, Number(ev.target.value)); });
+    float.querySelector('#mfRot').addEventListener('change', () => persist());
+    /** Botão que responde ao levantar o dedo (confiável no toque) e também ao clique do mouse/teclado. */
+    const onTap = (btn, fn) => {
+      let lastUp = 0;
+      btn.addEventListener('pointerup', (ev) => { ev.preventDefault(); lastUp = Date.now(); fn(); });
+      btn.addEventListener('click', () => { if (Date.now() - lastUp > 600) fn(); });
+    };
+    float.querySelectorAll('[data-r]').forEach((b) => onTap(b, () => { const e = sel(); if (e) { setRot(e, (e.rot || 0) + Number(b.dataset.r)); persist(); } }));
+    float.querySelectorAll('[data-f]').forEach((b) => onTap(b, () => { const btn = insp.querySelector(`[data-act="${b.dataset.f}"]`); if (btn) btn.click(); }));
+    ['pointerdown', 'wheel'].forEach((t) => float.addEventListener(t, (ev) => ev.stopPropagation()));
+
     function renderInspector() {
+      syncFloat();
       const e = sel();
       if (!e) {
         insp.innerHTML = `<h3>Elementos</h3><p class="muted small">Toque num ícone da paleta para adicionar. Selecione um elemento no mapa para editar rótulo, rotação, campo de visão, comprimento e equipamento.</p>
@@ -174,7 +231,7 @@
         const evt = inp.type === 'range' || inp.type === 'color' || inp.tagName === 'INPUT' ? 'input' : 'change';
         inp.addEventListener(evt, () => {
           e[k] = inp.type === 'range' ? Number(inp.value) : inp.value;
-          if (k === 'rot') insp.querySelector('#rotV').textContent = e.rot + '°';
+          if (k === 'rot') { insp.querySelector('#rotV').textContent = e.rot + '°'; syncFloat(); }
           if (k === 'fov') insp.querySelector('#fovV').textContent = e.fov + '°';
           if (k === 'len') insp.querySelector('#lenV').textContent = e.len;
           renderLayer();
@@ -209,13 +266,38 @@
     const pt = svg.createSVGPoint();
     const toSvg = (ev) => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
     let drag = null;
+    const pointers = new Map();
+    let pinch = null;
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    function startPinch() {
+      const [a, b] = [...pointers.values()];
+      pinch = { d0: Math.max(dist(a, b), 1), m0: mid(a, b), v0: { ...view }, rect: svg.getBoundingClientRect() };
+    }
+    function doPinch() {
+      const [a, b] = [...pointers.values()];
+      const { d0, m0, v0, rect } = pinch;
+      const m = mid(a, b);
+      const nw = Math.min(W * 3, Math.max(W / 8, v0.w * d0 / Math.max(dist(a, b), 1)));
+      const k0 = v0.w / rect.width, k1 = nw / rect.width;
+      const px = v0.x + (m0.x - rect.left) * k0, py = v0.y + (m0.y - rect.top) * k0; // ponto do mapa sob os dedos
+      view = { x: px - (m.x - rect.left) * k1, y: py - (m.y - rect.top) * k1, w: nw, h: nw * v0.h / v0.w };
+      setView();
+    }
 
     svg.addEventListener('pointerdown', (ev) => {
       window.__mapDragging = true;
+      pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      svg.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+      if (pointers.size === 2) { // segundo dedo: vira pinça
+        if (drag && drag.mode !== 'pan' && drag.moved) persist();
+        drag = null; startPinch(); return;
+      }
+      if (pointers.size > 2) return;
       const p = toSvg(ev);
       const handle = ev.target.closest('.rot-handle');
       const elG = ev.target.closest('.map-el');
-      svg.setPointerCapture(ev.pointerId);
       if (handle && sel()) {
         drag = { mode: 'rot', e: sel() };
       } else if (elG) {
@@ -224,11 +306,12 @@
         drag = { mode: 'move', e, dx: p.x - e.x, dy: p.y - e.y, moved: false };
       } else {
         if (selected) { selected = null; renderLayer(); renderInspector(); }
-        drag = { mode: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, scale: view.w / svg.getBoundingClientRect().width };
+        drag = { mode: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, scale: unitsPerPx() };
       }
-      ev.preventDefault();
     });
     svg.addEventListener('pointermove', (ev) => {
+      if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pinch) { if (pointers.size >= 2) doPinch(); return; }
       if (!drag) return;
       if (drag.mode === 'pan') {
         view.x = drag.vx - (ev.clientX - drag.sx) * drag.scale;
@@ -240,30 +323,51 @@
         drag.e.x = Math.round(p.x - drag.dx); drag.e.y = Math.round(p.y - drag.dy); drag.moved = true;
         const g = layer.querySelector(`.map-el[data-id="${drag.e.id}"]`);
         if (g) g.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y})`);
-        const h = layer.querySelector('.rot-handle');
-        if (h) h.parentNode.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y}) rotate(${drag.e.rot || 0})`);
+        const w = layer.querySelector('.rot-wrap');
+        if (w) w.setAttribute('transform', `translate(${drag.e.x} ${drag.e.y}) rotate(${drag.e.rot || 0})`);
       } else if (drag.mode === 'rot') {
         let deg = Math.atan2(p.y - drag.e.y, p.x - drag.e.x) * 180 / Math.PI + 90;
-        deg = ((Math.round(deg / 5) * 5) % 360 + 360) % 360;
-        drag.e.rot = deg;
-        renderLayer();
-        const r = insp.querySelector('[data-k=rot]'); if (r) { r.value = deg; insp.querySelector('#rotV').textContent = deg + '°'; }
+        const near45 = Math.round(deg / 45) * 45;
+        if (Math.abs(deg - near45) < 4) deg = near45; // "ímã" leve nos ângulos de 45°
+        setRot(drag.e, deg, true);
       }
     });
-    const endDrag = () => { if (drag && drag.mode !== 'pan') persist(); drag = null; window.__mapDragging = false; };
+    const endDrag = (ev) => {
+      pointers.delete(ev.pointerId);
+      if (pinch) { if (pointers.size < 2) { pinch = null; drag = null; renderLayer(); } window.__mapDragging = pointers.size > 0; return; }
+      if (drag && drag.mode !== 'pan' && drag.moved !== false) persist();
+      drag = null; window.__mapDragging = pointers.size > 0;
+    };
     svg.addEventListener('pointerup', endDrag);
     svg.addEventListener('pointercancel', endDrag);
 
     const zoom = (f, cx, cy) => {
-      const nw = Math.min(W * 3, Math.max(W / 5, view.w * f)), nh = nw * H / W;
+      const nw = Math.min(W * 3, Math.max(W / 8, view.w * f)), nh = nw * view.h / view.w;
       cx = cx ?? view.x + view.w / 2; cy = cy ?? view.y + view.h / 2;
       view = { x: cx - (cx - view.x) * (nw / view.w), y: cy - (cy - view.y) * (nh / view.h), w: nw, h: nh };
-      setView();
+      setView(); if (selected) renderLayer();
     };
     svg.addEventListener('wheel', (ev) => { ev.preventDefault(); const p = toSvg(ev); zoom(ev.deltaY > 0 ? 1.12 : 1 / 1.12, p.x, p.y); }, { passive: false });
     root.querySelector('#zin').onclick = () => zoom(1 / 1.3);
     root.querySelector('#zout').onclick = () => zoom(1.3);
-    root.querySelector('#zfit').onclick = () => { view = { x: 0, y: 0, w: W, h: H }; setView(); };
+    root.querySelector('#zfit').onclick = () => { view = { x: 0, y: 0, w: W, h: H }; setView(); renderLayer(); };
+
+    // Tela cheia (ótimo no celular)
+    const wrap = root.querySelector('.map-wrap');
+    const toggleFs = () => {
+      const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
+      wrap.classList.toggle('fs');
+      document.body.classList.toggle('map-fs', wrap.classList.contains('fs'));
+      root.querySelector('#fsBtn').textContent = wrap.classList.contains('fs') ? '✕' : '⛶';
+      setView(); view.x = cx - view.w / 2; view.y = cy - view.h / 2; setView(); renderLayer();
+    };
+    // Responde ao levantar o dedo (mais confiável no toque); ignora o "click" que vem logo depois.
+    const fsBtn = root.querySelector('#fsBtn');
+    fsBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    onTap(fsBtn, toggleFs);
+    root.querySelector('#fsBtn2').onclick = toggleFs;
+    const onResize = () => { if (!document.body.contains(svg)) { window.removeEventListener('resize', onResize); document.body.classList.remove('map-fs'); return; } setView(); renderLayer(); };
+    window.addEventListener('resize', onResize);
 
     // Atalhos de teclado (desktop)
     const onKey = (ev) => {
@@ -297,7 +401,8 @@
     root.querySelector('#png').onclick = () => exportPNG(svg, map);
     root.querySelector('#print').onclick = () => { selected = null; renderAll(); view = { x: 0, y: 0, w: W, h: H }; setView(); setTimeout(() => window.print(), 50); };
 
-    renderBg(); renderAll(); setView();
+    document.body.classList.remove('map-fs');
+    renderBg(); setView(); renderAll();
   }
 
   function shrinkImage(file, max) {

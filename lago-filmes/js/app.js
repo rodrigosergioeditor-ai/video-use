@@ -166,6 +166,7 @@
   function render() {
     const hash = location.hash || '#/';
     const root = view();
+    document.body.classList.remove('map-fs');
     for (const [re, fn, tab] of routes) {
       const m = hash.match(re);
       if (m) {

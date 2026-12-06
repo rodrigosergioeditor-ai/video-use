@@ -140,7 +140,7 @@
   function scheduleRender() {
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
-      const busy = document.getElementById('modal').open || window.__mapDragging ||
+      const busy = document.getElementById('modal').open || window.__mapDragging || document.body.classList.contains('map-fs') ||
         (document.activeElement && document.getElementById('view').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
       if (busy) { scheduleRender(); return; }
       if (window.App) window.App.render();
