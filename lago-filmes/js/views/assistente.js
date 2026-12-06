@@ -36,6 +36,22 @@
 
   const STEPS = [['sep', 'S', 'Separado'], ['mont', 'M', 'Montado'], ['test', 'T', 'Testado']];
 
+  /** Resumo do kit por categoria: [{ cat, label, names[] }], na ordem que importa no set. */
+  const SUMMARY_ORDER = ['camera', 'lente', 'gimbal', 'grua', 'trilho', 'tripe', 'drone', 'foco', 'filtro', 'monitor', 'energia', 'midia', 'audio', 'luz', 'maquinaria', 'acessorio'];
+  const SHORT = { camera: 'Câmera', lente: 'Lentes', gimbal: 'Gimbal', grua: 'Grua', trilho: 'Trilho', tripe: 'Tripé', drone: 'Drone', foco: 'Foco', filtro: 'Filtros', monitor: 'Monitor', energia: 'Energia', midia: 'Mídia', audio: 'Áudio', luz: 'Luz', maquinaria: 'Maquinaria', acessorio: 'Acessórios' };
+  function kitSummary(k) {
+    const by = {};
+    (k.entries || []).forEach((e) => { const it = DB.item(e.itemId); if (it) (by[it.category] = by[it.category] || []).push(it.name); });
+    return SUMMARY_ORDER.filter((c) => by[c]).map((c) => ({ cat: c, label: SHORT[c], names: by[c] }));
+  }
+  /** Linha curta para o mapa: "Câmera: X · Lentes: A, B · Gimbal: Y". Só o que define o plano. */
+  function kitShort(k) {
+    const main = ['camera', 'lente', 'gimbal', 'grua', 'trilho', 'tripe', 'drone'];
+    const support = kitSummary(k).filter((g) => main.includes(g.cat));
+    const noSupport = !support.some((g) => ['gimbal', 'grua', 'trilho', 'tripe', 'drone'].includes(g.cat));
+    return support.map((g) => `${g.label}: ${g.names.join(', ')}`).join(' · ') + (noSupport && support.length ? ' · Sem gimbal' : '');
+  }
+
   function progress(k) {
     const total = k.entries.length * 3 + (k.extras || []).length;
     if (!total) return 0;
@@ -209,6 +225,10 @@
           <button class="btn" id="checkin" ${k.entries.length ? '' : 'disabled'}>Devolver kit</button>
         </div>
         <div class="small muted">S = Separado · M = Montado · T = Testado</div>
+        ${(() => {
+          const uses = DB.state.maps.flatMap((m) => m.elements.filter((el) => el.kitId === k.id).map((el) => ({ m, el })));
+          return uses.length ? `<div class="small">📍 No mapa: ${uses.map(({ m, el }) => `<a href="#/mapas/${m.id}">${esc(el.label || 'Câmera')}${el.operador ? ' · ' + esc(el.operador) : ''}</a> <span class="muted">(${esc(m.name)})</span>`).join(', ')}</div>` : '';
+        })()}
       </div>
       ${warnings.map((w) => `<div class="card small" style="border-color:var(--warn);margin-bottom:8px">⚠️ ${esc(w)}</div>`).join('')}
       ${cats.map((c) => `
@@ -259,5 +279,5 @@
     root.querySelector('#del').onclick = () => { if (confirmBox('Excluir este kit?')) { DB.deleteKit(id); location.hash = p ? '#/producoes/' + p.id : '#/assistente'; } };
   }
 
-  window.AssistenteView = { list, detail, kitForm, kitCard };
+  window.AssistenteView = { list, detail, kitForm, kitCard, kitSummary, kitShort };
 })();

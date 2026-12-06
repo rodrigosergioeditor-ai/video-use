@@ -125,8 +125,8 @@
     p.days = [{ id: uid('dy_'), date: today(), call: '06:30', wrap: '18:00', location: 'Píer do lago', scenes: 'Cena 1 – EXT. Píer – Amanhecer\nCena 2 – EXT. Barco – Dia' }];
     DB.save();
 
-    DB.upsertKit({
-      name: 'CAM A – Alexa Mini LF + Ronin 2', productionId: pid, dayId: p.days[0].id, ac: '1º AC',
+    const kitA = DB.upsertKit({
+      name: 'CAM 1 – Alexa Mini LF + Ronin 2', productionId: pid, dayId: p.days[0].id, ac: '1º AC',
       slots: ['camera', 'lente', 'gimbal', 'foco', 'monitor', 'energia', 'midia'],
       entries: [ids.alexa, ids.s35, ids.s50, ids.ronin2, ids.nucleus, ids.smallhd, ids.teradek, ids.vmount, ids.cfast].map((id, i) => ({ itemId: id, sep: i < 5, mont: i < 3, test: i < 1 })),
       extras: ['Balancear gimbal com lente escolhida', 'Calibrar motores', 'Pano e líquido de lente'].map((t) => ({ id: uid('ex_'), text: t, done: false })),
@@ -141,9 +141,9 @@
         el('ator', 700, 430, 200, 'A2'),
         el('marca', 640, 420, 0, ''),
         el('trilho', 420, 640, 0, '', { len: 360 }),
-        el('dolly', 420, 640, -60, 'CAM A', { itemId: ids.alexa, notes: '35mm · travelling lateral' }),
-        el('grua', 960, 700, -140, 'CAM B', { len: 220, notes: 'Plano aberto do píer' }),
-        el('gimbal', 330, 330, 10, 'CAM C', { itemId: ids.rs3, notes: '24mm · segue A1' }),
+        el('dolly', 420, 640, -60, 'CAM 1', { itemId: ids.alexa, kitId: kitA, operador: 'João', notes: '35mm · travelling lateral' }),
+        el('grua', 960, 700, -140, 'CAM 2', { len: 220, operador: 'Marina', notes: 'Plano aberto do píer' }),
+        el('gimbal', 330, 330, 10, 'CAM 3', { itemId: ids.rs3, operador: 'Pedro', notes: '24mm · segue A1' }),
         el('luz', 840, 280, 150, 'L1', { fov: 50 }),
         el('monitor', 160, 780, 0, ''),
       ],
@@ -166,6 +166,7 @@
   function render() {
     const hash = location.hash || '#/';
     const root = view();
+    document.body.classList.remove('map-fs');
     for (const [re, fn, tab] of routes) {
       const m = hash.match(re);
       if (m) {
